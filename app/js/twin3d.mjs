@@ -389,6 +389,9 @@ function topShell(B, bodyGeo, o) {
 }
 
 const clamp01 = t => Math.max(0, Math.min(1, t));
+/* drape results by input: changing a colour or the fit map rebuilds the meshes but reuses the settled cloth */
+const DRAPE_CACHE = new Map(), BODY_COLLIDER = { key: null, C: null };
+const checksum = a => { let h = 0; for (let i = 0; i < a.length; i += 7) h = (h * 31 + Math.round(a[i] * 100)) | 0; return h; };
 /* skin with fabric painted where the vertex attribute `cover` > 0.5 (underwear), with a stitched edge */
 function coverSkin(skin, cloth) {
   const m = skin.clone();
@@ -655,13 +658,45 @@ export function createViewer(container) {
     const order = ['bottom', 'dress', 'top', 'outer'];
     const keys = Object.keys(layers).filter(k => layers[k]).sort((a, b) => order.indexOf(a.split('#')[0]) - order.indexOf(b.split('#')[0]));
     let under = skinHex, extra = 0, pantsOut = 0;
+    // cloth drape (js/drape.js): each piece settles on the body and on the layers under it, instead of copying the skin's shape (DEF-11)
+    const useDrape = B.real && typeof Drape !== 'undefined' && opts.drape !== false, colliders = [], drapeLog = [];
+    let chain = B.mesh.pos.length + ':' + checksum(B.mesh.pos); // what the next piece rests on
+    if (useDrape) { // the body's collider is the same until the body changes: build it once
+      if (BODY_COLLIDER.key !== chain) { BODY_COLLIDER.key = chain; BODY_COLLIDER.C = Drape.collider(B.mesh.pos, B.mesh.tri, bodyGeo.attributes.normal.array, 3); }
+      colliders.push({ C: BODY_COLLIDER.C, gap: 0.35, body: true });
+    }
+    if (typeof window !== 'undefined') window.TwinDrapeLog = drapeLog; // timings, for the Quality Lab and debugging
+    // learned drape (js/drape_model.js): the model puts the cloth near where it settles, the solver polishes in 6 steps, not 16
+    const learned = useDrape && typeof DrapeModel !== 'undefined' && opts.learned !== false ? { model: DrapeModel, iters: 6 } : {};
+    const drape = (geo, o = {}) => {
+      if (!useDrape) return geo;
+      const t0 = performance.now(), P = geo.attributes.position.array, key = chain + '|' + P.length + ':' + checksum(P);
+      let r = DRAPE_CACHE.get(key), hit = !!r;
+      if (typeof window !== 'undefined' && window.TwinDrapeDebug) window.TwinDrapeDebug.push({ name: o.name, P0: P.slice(), index: geo.index.array, colliders: colliders.slice(), o });
+      if (!r) {
+        r = Drape.relax({ pos: P, index: geo.index.array }, colliders.map(c => c.body ? { C: c.C, gap: o.bodyGap ?? 0.35 } : { C: c.C, gap: 0.3, depth: 3, ignoreBelow: -3 }), { ...o, ...learned });
+        DRAPE_CACHE.set(key, r); if (DRAPE_CACHE.size > 40) DRAPE_CACHE.delete(DRAPE_CACHE.keys().next().value);
+      }
+      chain = key;
+      P.set(r.pos); geo.attributes.position.needsUpdate = true; geo.computeVertexNormals();
+      const nr = geo.attributes.normal, sum = new Float32Array(r.weld.n * 3); // copies of one point share one normal: no seams in the light
+      for (let i = 0; i < nr.count; i++) { const u = r.weld.id[i] * 3; sum[u] += nr.getX(i); sum[u + 1] += nr.getY(i); sum[u + 2] += nr.getZ(i); }
+      for (let i = 0; i < nr.count; i++) { const u = r.weld.id[i] * 3, l = Math.hypot(sum[u], sum[u + 1], sum[u + 2]) || 1; nr.setXYZ(i, sum[u] / l, sum[u + 1] / l, sum[u + 2] / l); }
+      if (!r.C) r.C = Drape.collider(P, geo.index.array, nr.array, 3); // kept with the cached result
+      colliders.push({ C: r.C, body: false }); // the next layer rests on this one
+      drapeLog.push({ name: o.name, vertices: r.stats.vertices, ms: Math.round(performance.now() - t0), cached: hit, learned: !!learned.model });
+      return geo;
+    };
     for (const k of keys) {
       const it = layers[k], g = it.g, color = it.color, geo = Body3D.garment(B, profile, it);
       const lift = extra; extra += 0.25; // later layers sit a little further out
       const up = r => inflate(r, lift);
       if (geo.kind === 'pants' && B.real) {
         const mats = [paintBody(g, color, under, it.ev, 0.395, 0.55, opts.heatmap, 'pants'), paintTube(g, color, 'leg', 0.5, 0.955)].map(t => coverCut(fabric(t, g.style), true));
-        const ps = pantsShell(B, bodyGeo, geo, lift); add(ps, mats); pantsOut = Math.max(pantsOut, ps.userData.maxOff);
+        const ps = pantsShell(B, bodyGeo, geo, lift), yWaist = B.Y(geo.topF + 0.012), yKnee = B.Y((B.crotchF + 0.955) / 2);
+        drape(ps, { name: g.name, bodyGap: 0.3 + lift, // the waistband holds; below the knee the fabric hangs
+          pin: (i, x, y) => clamp01((y - yWaist) / 2 + 1), free: (i, x, y) => clamp01((yKnee + 10 - y) / 20) });
+        add(ps, mats); pantsOut = Math.max(pantsOut, ps.userData.maxOff);
       } else if (geo.kind === 'pants') {
         add(loft(geo.pelvis.map(up), { capBottom: true }), fabric(paintBody(g, color, under, it.ev, 0.395, 0.55, opts.heatmap, 'pants'), g.style));
         for (const L of geo.legs) add(loft(L.map(up), { seg: 40 }), fabric(paintTube(g, color, 'leg', 0.5, 0.955), g.style));
@@ -682,6 +717,7 @@ export function createViewer(container) {
           const neckDrop = { tee: 3, dress: 3, sweater: 1.6, hoodie: 1.4, polo: 0.6, shirt: 0.6, jacket: 2, blazer: 2, coat: 1.5 }[g.style] ?? 2;
           const e0 = (g.layer === 'outer' ? 1.5 : 0.55) + lift, fJoin = B.crotchF - 0.03, looseHem = R1 > fJoin;
           const top = topShell(B, bodyGeo, { rings, fBlend: B.levels.chest, fEnd: looseHem ? fJoin + 0.012 : R1, e0, f0: R0, f1: R1, sleeves, neckDrop });
+          drape(top, { name: g.name, bodyGap: e0 * 0.6, gravity: g.layer === 'outer' ? 0.06 : 0.04 });
           add(top, [coverCut(fabric(tex, g.style), true), coverCut(fabric(paintTube(g, color, cuffy ? 'cuff' : 'sleeve', 0, 1), g.style), true)]);
           if (looseHem) add(loft([Body3D.ringAt(rings, fJoin - 0.05), ...rings.filter(r => r.f > fJoin - 0.05 + 1e-6)], { f0: R0, f1: R1 }), fabric(tex, g.style)); // starts well above the hand-over: its shading there is already settled
         } else add(loft(rings), fabric(paintBody(g, color, under, it.ev, geo.topF, geo.hemF, opts.heatmap, kind), g.style));
@@ -689,7 +725,7 @@ export function createViewer(container) {
         else if (geo.sleeves && B.real) geo.sleeves.forEach((S, si) => {
           const cuff = ['shirt', 'sweater', 'hoodie', 'coat'].includes(g.style) && g.sleeve !== 'short', A = B.arms[si];
           const ease = S.rings[1].a - A.rings[1].a + lift, tEnd = S.rings[S.rings.length - 1].t;
-          add(sleeveShell(B, bodyGeo, A, tEnd, ease), coverCut(fabric(paintTube(g, color, cuff ? 'cuff' : 'sleeve', 0, 1), g.style)));
+          add(drape(sleeveShell(B, bodyGeo, A, tEnd, ease), { name: g.name + ' sleeve', bodyGap: Math.max(0.3, ease * 0.5) }), coverCut(fabric(paintTube(g, color, cuff ? 'cuff' : 'sleeve', 0, 1), g.style)));
         });
         else if (geo.sleeves) for (const S of geo.sleeves) {
           const cuff = ['shirt', 'sweater', 'hoodie', 'coat'].includes(g.style) && g.sleeve !== 'short';

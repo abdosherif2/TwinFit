@@ -1,0 +1,3 @@
+/* TwinFit - drape_model.js: the learned drape, written by tools/train_drape.js (do not edit by hand) */
+const DrapeModel = {"w":[0.02877,0.45439,0.27438,0.14711,-0.10253,-0.06245,0.65649,-0.56337,-0.10886,-0.01538,0.76986,-11.38366],"a":0.4486,"b":11.8644,"features":["inBody","inBodyNb","inLayer","inLayerNb","gapBody","bulge","bulgeNb","bulgeAbs","pin","hang","hangNy"],"metrics":{"trainBodies":10,"testBodies":4,"cases":12,"trainPoints":108522,"r2Normal":0.705,"mmFromSolver":{"input":5.92,"model":1.92,"solver6Cold":2.99,"solver6Warm":1.75},"insideShare":{"solver16":0.0719,"solver6Warm":0.0672},"msPerGarment":{"solver16":654,"modelPlus6":533}}};
+if (typeof module !== 'undefined') module.exports = { DrapeModel };

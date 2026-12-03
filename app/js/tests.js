@@ -348,6 +348,40 @@ const Tests = (() => {
     assert(CATALOG.filter(g => Fit.forFit(g, 1, true)).length === CATALOG.length, '"all styles" does not show everything');
   });
 
+  // ---------- REQ-14 cloth drape (js/drape.js) and the learned drape (js/drape_model.js) ----------
+  const HAS_DRAPE = HUMAN && typeof Drape !== 'undefined';
+  // a top as twin3d starts one: the skin between the hips and the armpits pushed out by `ease` cm
+  const shellOf = (B, N, ease) => {
+    const P = B.mesh.pos, T = B.mesh.tri, y0 = B.Y(B.levels.hips), y1 = B.Y(0.16), map = new Map(), pos = [], idx = [];
+    for (let t = 0; t < T.length; t += 3) {
+      if ([0, 1, 2].some(c => { const y = P[T[t + c] * 3 + 1]; return y < y0 || y > y1; })) continue;
+      for (let c = 0; c < 3; c++) { const v = T[t + c]; if (!map.has(v)) { map.set(v, pos.length / 3); pos.push(P[v * 3] + N[v * 3] * ease, P[v * 3 + 1] + N[v * 3 + 1] * ease, P[v * 3 + 2] + N[v * 3 + 2] * ease); } idx.push(map.get(v)); }
+    }
+    return { pos: Float32Array.from(pos), index: Int32Array.from(idx) };
+  };
+  t('U-47', 'Unit', 'REQ-14', 'Cloth drape: a top settles smoother than the skin it was cut from, ends outside the body (≤ 3 % of points touching, none deeper than 0.5 cm) and stretches ≤ 15 %', () => {
+    if (!HAS_DRAPE) return 'skip';
+    const B = Human.fit(realBodies[1]), N = Drape.vertexNormals(B.mesh.pos, B.mesh.tri), C = Drape.collider(B.mesh.pos, B.mesh.tri, N, 3);
+    const g = shellOf(B, N, 1.2), r = Drape.relax(g, [{ C, gap: 0.35 }]);
+    const m0 = Drape.measure(g.pos, g.index, C, 0.35), m1 = Drape.measure(r.pos, g.index, C, 0.35);
+    assert(m1.roughness < m0.roughness * 0.9, `roughness ${m0.roughness.toFixed(3)} -> ${m1.roughness.toFixed(3)} cm`);
+    assert(m1.inside <= 0.03, `${(m1.inside * 100).toFixed(1)} % of points closer than the gap`);
+    let deep = 0; for (let i = 0; i < r.pos.length / 3; i++) { const s = Drape.signedDist(C, Drape.near(C, r.pos[i * 3], r.pos[i * 3 + 1], r.pos[i * 3 + 2], 3), r.pos[i * 3], r.pos[i * 3 + 1], r.pos[i * 3 + 2]); if (s && s.d < -0.5 && s.d > -1.5) deep++; }
+    assert(deep / (r.pos.length / 3) < 0.005, `${deep} points deeper than 0.5 cm`);
+    const st = Drape.maxStretch(g.pos, r.pos, g.index); assert(st <= 1.15, `stretch ${st.toFixed(3)}`);
+  });
+  t('U-48', 'Unit', 'REQ-14', 'Learned drape (AI): on a body it never saw, it puts the cloth ≥ 50 % closer to where the solver settles it, and with 6 solver steps beats 6 steps without it', () => {
+    if (!HAS_DRAPE || typeof DrapeModel === 'undefined') return 'skip';
+    const B = Human.fit({ ...realBodies[1], height: 184, weight: 92, chest: 108, waist: 96, hips: 104 }), N = Drape.vertexNormals(B.mesh.pos, B.mesh.tri);
+    const cols = [{ C: Drape.collider(B.mesh.pos, B.mesh.tri, N, 3), gap: 0.6 }], g = shellOf(B, N, 1.0), o = { gravity: 0.04 };
+    const full = Drape.relax(g, cols, o), pred = Drape.predict(g, cols, o, DrapeModel);
+    const warm = Drape.relax(g, cols, { ...o, model: DrapeModel, iters: 6 }), cold = Drape.relax(g, cols, { ...o, iters: 6 });
+    const e0 = Drape.gap(g.pos, full.pos), e1 = Drape.gap(pred, full.pos), ew = Drape.gap(warm.pos, full.pos), ec = Drape.gap(cold.pos, full.pos);
+    assert(e1 <= e0 * 0.5, `model ${(e1 * 10).toFixed(2)} mm vs start ${(e0 * 10).toFixed(2)} mm from the solver`);
+    assert(ew < ec, `6 steps: ${(ew * 10).toFixed(2)} mm with the model, ${(ec * 10).toFixed(2)} mm without`);
+    return { detail: `start ${(e0 * 10).toFixed(1)} mm → model ${(e1 * 10).toFixed(1)} mm → model + 6 steps ${(ew * 10).toFixed(1)} mm (6 steps alone ${(ec * 10).toFixed(1)} mm)` };
+  });
+
   // ---------- REQ-15 face ----------
   // synthetic face landmarks: an outline ellipse (rx, ry) and two eyes, tilted by deg, centred at (cx, cy) in a w x h photo
   const fakeFace = (deg, rx, ry, cx, cy, w, h) => {
@@ -408,7 +442,7 @@ const Tests = (() => {
     for (const c of cases) {
       const t0 = (typeof performance !== 'undefined' ? performance : Date).now();
       let status = 'pass', detail = '';
-      try { const r = c.fn(models); if (typeof r === 'string') { status = 'skip'; detail = r; } }
+      try { const r = c.fn(models); if (typeof r === 'string') { status = 'skip'; detail = r; } else if (r && r.detail) detail = r.detail; } // a passing test may report what it measured
       catch (e) { status = 'fail'; detail = e.message; }
       results.push({ ...c, status, detail, ms: (typeof performance !== 'undefined' ? performance : Date).now() - t0 });
     }

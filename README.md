@@ -25,7 +25,11 @@ Demo scenes: `index.html?demo=shop`, `?demo=product`, `?demo=ops`, `?demo=biz`, 
 | **Customer body twin** | Measurements or photos → a 3D twin of the shopper → each garment is fitted per body region with a fit score, best size and return risk |
 | **Store operations twin** | Sensor → Holt smoothing → 75-minute forecast → test a release on a copy of production → quality gates → release or block |
 
-Staff tabs (top right of the store): **Store Twin**, **Business Case** (NPV, payback, sensitivity, break-even), **Quality Lab** (46 tests traced to 15 requirements, defect log of 10 defects found and fixed), and **Course Map**.
+Staff tabs (top right of the store): **Store Twin**, **Business Case** (NPV, payback, sensitivity, break-even), **Quality Lab** (48 tests traced to 15 requirements, defect log of 13 defects found and fixed), and **Course Map**.
+
+## How the clothes sit on the body
+
+Each garment starts as the body's skin pushed out by the size chart's ease. A cloth solver (`app/js/drape.js`, Position Based Dynamics, the same physical terms the neural draping models SNUG and HOOD learn from) then settles it. Bumps are smoothed out, the fabric may not stretch, loose fabric falls, and nothing ends up inside the body or the layer under it. A small learned model (`app/js/drape_model.js`, trained by `app/tools/train_drape.js` on the solver's own results) predicts where each point will settle. The solver therefore needs 6 steps instead of 16.
 
 ## Tests
 
@@ -33,7 +37,7 @@ Staff tabs (top right of the store): **Store Twin**, **Business Case** (NPV, pay
 node app/tools/run_tests.js
 ```
 
-The result is 44 passed and 2 skipped. The 2 skipped tests need a browser canvas and pass in the Quality Lab tab.
+The result is 46 passed and 2 skipped. The 2 skipped tests need a browser canvas and pass in the Quality Lab tab.
 
 Key results (synthetic data, fixed seeds):
 
@@ -43,6 +47,7 @@ Key results (synthetic data, fixed seeds):
 | 75-min forecast error | 12.2 % | < 15 % |
 | Body-measurement RMSE | 1.2–4.2 cm | < 5 cm |
 | Orders lost in a 2 h gateway outage, with failover vs without | 54 vs 579 | < 30 % |
+| Learned drape: mean distance from where the solver settles the cloth, on 4 bodies not used in training (start → model) | 5.9 mm → 1.9 mm | ≥ 50 % closer |
 | 3-year NPV / payback | $350k / 0.64 years | NPV > 0 |
 
 ## Documents

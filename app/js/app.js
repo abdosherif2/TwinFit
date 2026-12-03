@@ -99,7 +99,7 @@ const T3 = { mod: null, failed: false, loading: null, viewers: new Map() };
 function loadTwin3D() {
   if (T3.mod || T3.failed || T3.loading) return;
   if (location.protocol === 'file:') { T3.failed = true; return; } // modules need http: open with "Open TwinFit.bat"
-  T3.loading = import(new URL('js/twin3d.mjs?v=17', document.baseURI).href)
+  T3.loading = import(new URL('js/twin3d.mjs?v=20', document.baseURI).href)
     .then(m => { if (!m.supported()) throw new Error('WebGL is off'); T3.mod = m; renderStage(); if (state.pd) renderProduct(); updateBodyPreview(); })
     .catch(e => { T3.failed = true; console.warn('3D twin unavailable, showing 2D:', e.message); });
 }
@@ -651,7 +651,10 @@ const DEFECTS = [
   { id: 'DEF-07', title: 'A man\'s twin was shown dresses and skirts, ranked "Great fit" under "Best fit for me"', sev: 'Minor', pri: 'High', found: 'Exploratory UI test', phase: 'Before release', status: 'Closed' },
   { id: 'DEF-08', title: 'When the face close-up had no face found, the clear face in the front photo was not used', sev: 'Minor', pri: 'Medium', found: 'Acceptance test with a real photo', phase: 'Before release', status: 'Closed' },
   { id: 'DEF-09', title: 'Beard and glasses were not read from the photo, so the twin showed none', sev: 'Minor', pri: 'Low', found: 'Acceptance test with a real photo', phase: 'Before release', status: 'Closed' },
-  { id: 'DEF-10', title: 'MediaPipe start-up notes were written to the console as errors', sev: 'Trivial', pri: 'Low', found: 'Console review', phase: 'Before release', status: 'Closed' }
+  { id: 'DEF-10', title: 'MediaPipe start-up notes were written to the console as errors', sev: 'Trivial', pri: 'Low', found: 'Console review', phase: 'Before release', status: 'Closed' },
+  { id: 'DEF-11', title: 'Clothes were the skin pushed out: they copied every bump (knees, shoulder muscles), hugged like leggings and layers poked through each other', sev: 'Major', pri: 'High', found: 'Acceptance test (user feedback)', phase: 'Before release', status: 'Closed' },
+  { id: 'DEF-12', title: 'Drape: the collision walk stuck at the mesh seams and held on to the wrong surface at the armpit and wrist, so the shirt showed through the blazer', sev: 'Minor', pri: 'Medium', found: 'Exploratory UI test', phase: 'Before release', status: 'Closed' },
+  { id: 'DEF-13', title: 'Drape: the nearest-triangle search took a hit outside the box it searched, so about 2 % of points used the wrong triangle', sev: 'Minor', pri: 'Medium', found: 'Code review (unit test U-47)', phase: 'Before release', status: 'Closed' }
 ];
 function runQA() {
   const res = Tests.run(state.models);

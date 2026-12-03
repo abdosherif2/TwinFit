@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ctx = { console, Math, Date, JSON, performance: { now: () => Date.now() }, atob: s => Buffer.from(s, 'base64').toString('latin1') };
 vm.createContext(ctx);
-for (const f of ['data.js', 'ml.js', 'algorithms.js', 'fit.js', 'avatar.js', 'body3d.js', 'human_mesh.js', 'human.js', 'scan.js', 'twin.js', 'economics.js', 'tests.js']) {
+for (const f of ['data.js', 'ml.js', 'algorithms.js', 'fit.js', 'avatar.js', 'body3d.js', 'human_mesh.js', 'human.js', 'drape.js', 'drape_model.js', 'scan.js', 'twin.js', 'economics.js', 'tests.js']) {
   // top-level const/class are not visible across vm scripts (DEF-02), so expose them as var
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8');
   vm.runInContext(src.replace(/^const (\w+) =/gm, 'var $1 =').replace(/^class (\w+)/gm, 'var $1 = class $1'), ctx, { filename: f });

@@ -32,6 +32,8 @@ Course: BIS 602 Software & Systems Quality · Project brief **BIS-CT-35-EC (P171
 | `js/body3d.js` | The 3D body from the measurements: elliptical cross-sections whose perimeters equal the shopper's chest, waist and hips; 3D clothes sized by each garment's size chart |
 | `js/human.js` | The realistic body: shapes the MakeHuman mesh by sex and BMI, relaxes the pose, then solves its chest, waist and hips to the shopper's tape (within 1%); scans it into rings the clothes are fitted to |
 | `js/human_mesh.js` | Generated (1.25 MB) by `tools/build_human.js` (sources and hashes: `tools/HUMAN_SOURCES.md`) from the MakeHuman base mesh and body-shape targets (CC0 1.0); without it the app falls back to the simpler `body3d.js` body |
+| `js/drape.js` | Cloth drape solver (Position Based Dynamics): each garment settles on the body and on the layers under it - smoothing without shrinking, stretch limit, gravity, collision through a grid of the body's triangles - instead of copying every bump of the skin |
+| `js/drape_model.js` | The learned drape (AI): a regression model trained on the solver's own results by `tools/train_drape.js`; it puts the cloth near where it will settle, so the solver needs 6 steps instead of 16 |
 | `js/twin3d.mjs` | The 3D fitting room (WebGL, Three.js): lit body and clothes, photo face on the head, hair styles, fit map; drag to turn, Front / Side / Back / 360° |
 | `js/avatar.js` | The 2D twin drawing (used for thumbnails, and as the fallback when 3D is unavailable): body parts as shaded tubes, hands, shoes, face (photo or drawn), hair styles, beard, glasses; clothes with seams, folds and fabric details, sized by the charts |
 | `js/scan.js` | Twin from photos: MediaPipe pose + person mask (landmark-anchored bands), fallback segmentation (BFS), ellipse circumferences, weight regression |
@@ -40,7 +42,7 @@ Course: BIS 602 Software & Systems Quality · Project brief **BIS-CT-35-EC (P171
 | `tools/serve.ps1` | Local server used by `Open TwinFit.bat` (localhost only, correct types for `.wasm` / `.mjs`) |
 | `js/twin.js` | Store world, sensor, twin (sync & forecast error), what-if, 4R resilience |
 | `js/economics.js` | NPV, payback, ROI, BCR, sensitivity, break-even, Carbon$ |
-| `js/tests.js` | 46 tests (unit / integration / system / acceptance) traced to 15 requirements |
+| `js/tests.js` | 48 tests (unit / integration / system / acceptance) traced to 15 requirements |
 | `js/app.js`, `js/charts.js`, `css/styles.css` | UI |
 
 All data is synthetic and illustrative. Photos and body data never leave the browser (localStorage, deletable).
