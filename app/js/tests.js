@@ -382,6 +382,16 @@ const Tests = (() => {
     return { detail: `start ${(e0 * 10).toFixed(1)} mm → model ${(e1 * 10).toFixed(1)} mm → model + 6 steps ${(ew * 10).toFixed(1)} mm (6 steps alone ${(ec * 10).toFixed(1)} mm)` };
   });
 
+  t('U-49', 'Unit', 'REQ-14', 'Layer order: a shirt point that sits outside the jacket over the same skin goes under it; where the jacket does not cover (cuff below the sleeve) the shirt is left alone', () => {
+    if (typeof Drape === 'undefined') return 'skip';
+    const skin = new Float32Array([0, 0, 0, 0, 10, 0]); // two skin points; normal +z
+    const inner = { pos: new Float32Array([0, 0, 1.5, 0, 10, 1.5]), src: [0, 1] };
+    const outer = { pos: new Float32Array([0, 0, 1.2, 0, 10, 1.2]), src: [0, 1], cover: [1, 0] }; // covers point 0 only
+    assert(Drape.order(inner, outer, skin, 0.3) === 1, 'expected one point moved');
+    near(inner.pos[2], 0.9, 1e-5, 'covered point: 0.3 cm under the jacket');
+    near(inner.pos[5], 1.5, 1e-6, 'uncovered point moved');
+  });
+
   // ---------- REQ-15 face ----------
   // synthetic face landmarks: an outline ellipse (rx, ry) and two eyes, tilted by deg, centred at (cx, cy) in a w x h photo
   const fakeFace = (deg, rx, ry, cx, cy, w, h) => {

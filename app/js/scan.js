@@ -376,7 +376,7 @@ BodyScan.imageData = function (src, maxH = 640) { // src: data URL -> { rgba, w,
     img.onload = () => {
       const k = Math.min(1, maxH / img.naturalHeight), w = Math.round(img.naturalWidth * k), h = Math.round(img.naturalHeight * k);
       const c = document.createElement('canvas'); c.width = w; c.height = h;
-      const ctx = c.getContext('2d'); ctx.drawImage(img, 0, 0, w, h);
+      const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(img, 0, 0, w, h); // read back: keep it on the CPU
       resolve({ rgba: ctx.getImageData(0, 0, w, h).data, w, h, canvas: c });
     };
     img.onerror = reject; img.src = src;
@@ -390,7 +390,7 @@ BodyScan.toDataURL = function (rgba, w, h) {
 /* Draw the photo with the detected outline and the measuring lines on top. */
 BodyScan.drawAnalysis = function (canvas, img, mask, prof, landmarks = null) {
   const { w, h, d } = mask; canvas.width = w; canvas.height = h;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   ctx.putImageData(new ImageData(new Uint8ClampedArray(img.rgba), w, h), 0, 0);
   const ov = ctx.getImageData(0, 0, w, h), o = ov.data;
   for (let p = 0; p < w * h; p++) {
@@ -415,10 +415,14 @@ BodyScan.drawAnalysis = function (canvas, img, mask, prof, landmarks = null) {
 /* ---------------- MediaPipe (on-device person mask + 33 body landmarks) ---------------- */
 BodyScan.mp = { landmarker: null, loading: null, face: null, faceLoading: null, vision: null, error: '' };
 /* MediaPipe's WebAssembly writes its start-up notes ("INFO: Created TensorFlow Lite XNNPACK delegate for CPU")
-   through console.error, so they look like errors (DEF-10). Only those INFO lines are turned into console.info. */
+   through console.error, so they look like errors (DEF-10), and its graph diagnostics ("W1203 12:00:00 ... calculator.cc")
+   through console.warn. Only those lines (INFO / Wmmdd / Immdd) are turned into console.info. */
 if (typeof window !== 'undefined' && typeof console !== 'undefined' && !console.__twinfitInfo) {
   const err = console.error.bind(console);
-  console.error = (...a) => (typeof a[0] === 'string' && /^(INFO|W\d{4}|I\d{4})[: ]/.test(a[0]) ? console.info(...a) : err(...a));
+  const native = a => typeof a[0] === 'string' && /^(INFO|W\d{4}|I\d{4})[: ]/.test(a[0]);
+  const warn = console.warn.bind(console);
+  console.error = (...a) => (native(a) ? console.info(...a) : err(...a));
+  console.warn = (...a) => (native(a) ? console.info(...a) : warn(...a));
   console.__twinfitInfo = true;
 }
 /* Loads the vendored MediaPipe library once; both models share it. */
@@ -555,7 +559,7 @@ BodyScan.faceLook = function (img, lm, geo) {
 };
 BodyScan.cropImage = function (img, x, y, size, out = 512) { // square crop around (x, y), as an image object
   const c = document.createElement('canvas'); c.width = c.height = out;
-  const ctx = c.getContext('2d'); ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, out, out);
+  const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.fillStyle = '#808080'; ctx.fillRect(0, 0, out, out);
   ctx.drawImage(img.canvas, x - size / 2, y - size / 2, size, size, 0, 0, out, out);
   return { canvas: c, w: out, h: out, rgba: ctx.getImageData(0, 0, out, out).data };
 };

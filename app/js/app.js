@@ -13,7 +13,8 @@ const fmtK = v => (v < 0 ? '−$' : '$') + (Math.abs(v) >= 1e6 ? (Math.abs(v) / 
 const pct = (v, d = 1) => (v * 100).toFixed(d) + ' %';
 const byId = id => CATALOG.find(g => g.id === id);
 /* Pieces cut for one fit (dresses, skirts) are shown only to that fit, unless the shopper asks for all styles (DEF-07). */
-const forTwin = g => Fit.forFit(g, state.profile.sex, state.allStyles);
+// a stale cached fit.js without forFit must not stop the whole store from drawing: then every piece is shown
+const forTwin = g => (typeof Fit.forFit === 'function' ? Fit.forFit(g, state.profile.sex, state.allStyles) : true);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const LAYER_NAME = { top: 'Top', bottom: 'Trousers & skirts', dress: 'Dress', outer: 'Jackets & coats' };
 const PLURAL = { top: 'tops', bottom: 'bottoms (trousers or skirts)', dress: 'dresses', outer: 'jackets' };
@@ -99,7 +100,7 @@ const T3 = { mod: null, failed: false, loading: null, viewers: new Map() };
 function loadTwin3D() {
   if (T3.mod || T3.failed || T3.loading) return;
   if (location.protocol === 'file:') { T3.failed = true; return; } // modules need http: open with "Open TwinFit.bat"
-  T3.loading = import(new URL('js/twin3d.mjs?v=20', document.baseURI).href)
+  T3.loading = import(new URL('js/twin3d.mjs?v=27', document.baseURI).href)
     .then(m => { if (!m.supported()) throw new Error('WebGL is off'); T3.mod = m; renderStage(); if (state.pd) renderProduct(); updateBodyPreview(); })
     .catch(e => { T3.failed = true; console.warn('3D twin unavailable, showing 2D:', e.message); });
 }
@@ -654,7 +655,10 @@ const DEFECTS = [
   { id: 'DEF-10', title: 'MediaPipe start-up notes were written to the console as errors', sev: 'Trivial', pri: 'Low', found: 'Console review', phase: 'Before release', status: 'Closed' },
   { id: 'DEF-11', title: 'Clothes were the skin pushed out: they copied every bump (knees, shoulder muscles), hugged like leggings and layers poked through each other', sev: 'Major', pri: 'High', found: 'Acceptance test (user feedback)', phase: 'Before release', status: 'Closed' },
   { id: 'DEF-12', title: 'Drape: the collision walk stuck at the mesh seams and held on to the wrong surface at the armpit and wrist, so the shirt showed through the blazer', sev: 'Minor', pri: 'Medium', found: 'Exploratory UI test', phase: 'Before release', status: 'Closed' },
-  { id: 'DEF-13', title: 'Drape: the nearest-triangle search took a hit outside the box it searched, so about 2 % of points used the wrong triangle', sev: 'Minor', pri: 'Medium', found: 'Code review (unit test U-47)', phase: 'Before release', status: 'Closed' }
+  { id: 'DEF-13', title: 'Drape: the nearest-triangle search took a hit outside the box it searched, so about 2 % of points used the wrong triangle', sev: 'Minor', pri: 'Medium', found: 'Code review (unit test U-47)', phase: 'Before release', status: 'Closed' },
+  { id: 'DEF-14', title: 'A white dotted fringe ran along every hem, cuff and neckline: the cut edge wrote alpha < 1 into the see-through 3D canvas, so the page showed through', sev: 'Minor', pri: 'High', found: 'User report (screenshot)', phase: 'Before release', status: 'Closed' },
+  { id: 'DEF-15', title: 'The shirt showed through the blazer in white streaks at the lower front: the long shirt's hem and cuffs were not kept under the layer put on over them', sev: 'Major', pri: 'High', found: 'User report (screenshot)', phase: 'Before release', status: 'Closed' },
+  { id: 'DEF-16', title: 'With an old fit.js still in the browser cache the store stopped drawing (Fit.forFit is not a function); MediaPipe notes and canvas read-backs filled the console with warnings', sev: 'Minor', pri: 'Medium', found: 'Console review', phase: 'Before release', status: 'Closed' }
 ];
 function runQA() {
   const res = Tests.run(state.models);

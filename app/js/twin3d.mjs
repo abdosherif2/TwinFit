@@ -234,6 +234,7 @@ function faceCanvas(profile, look, hairHex, redraw) {
 /* trousers on the real body: the skin from the waistband to the ankles, pushed out by the size chart's ease at each height
    (taken from the garment's rings, so the 3D matches the fit numbers); hip part and legs get their own fabric textures */
 function pantsShell(B, bodyGeo, G, lift) {
+  const src = [];
   const P = bodyGeo.attributes.position.array, N = bodyGeo.attributes.normal.array, T = bodyGeo.index.array, W = B.mesh.armW, H = B.H;
   const mean = a => a.reduce((x, y) => x + y, 0) / a.length;
   const easeP = G.pelvis.map(r => [r.f, mean(r.r.map((x, j) => x - Body3D.ringAt(B.torso, Math.min(r.f, B.torso[B.torso.length - 1].f)).r[j]))]);
@@ -261,13 +262,13 @@ function pantsShell(B, bodyGeo, G, lift) {
         }
         const C = legPart ? Body3D.ringAt(B.legs[s], Math.max(f, B.legs[s][0].f)) : Body3D.ringAt(B.torso, Math.min(f, B.torso[B.torso.length - 1].f));
         const u = (Math.atan2(z - C.cz, -(x - C.cx)) / TAU + 1) % 1;
-        map.set(key, pos.length / 3); pos.push(px, py, pz);
+        map.set(key, pos.length / 3); pos.push(px, py, pz); src.push(v);
         uv.push(u, legPart ? 1 - clamp01((f - 0.5) / 0.455) : 1 - clamp01((f - 0.395) / 0.155)); cv.push(cov(v));
       }
       (legPart ? idxLeg : idxHip).push(map.get(key));
     }
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('cover', new THREE.Float32BufferAttribute(cv, 1));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('cover', new THREE.Float32BufferAttribute(cv, 1)); g.setAttribute('src', new THREE.Float32BufferAttribute(src, 1)); // the skin vertex each point came from
   g.setIndex([...idxHip, ...idxLeg]); g.addGroup(0, idxHip.length, 0); g.addGroup(idxHip.length, idxLeg.length, 1); g.computeVertexNormals();
   g.userData.maxOff = maxOff;
   return g;
@@ -276,6 +277,7 @@ function pantsShell(B, bodyGeo, G, lift) {
 const inflate = (r, d) => r.r ? { ...r, a: r.a + d, b: r.b + d, r: r.r.map(x => x + d) } : { ...r, a: r.a + d, b: r.b + d };
 /* a sleeve that follows the real arm: the arm skin pushed out by the ease, cut smoothly at tEnd (0 shoulder, 1 elbow, 2 wrist) */
 function sleeveShell(B, bodyGeo, A, tEnd, ease) {
+  const src = [];
   const P = bodyGeo.attributes.position.array, N = bodyGeo.attributes.normal.array, T = bodyGeo.index.array, W = B.mesh.armW;
   const S = new THREE.Vector3(...A.S), E = new THREE.Vector3(...A.E), Wr = new THREE.Vector3(...A.W), se = E.clone().sub(S), ew = Wr.clone().sub(E);
   const v3 = new THREE.Vector3(), tmp = new THREE.Vector3(), L1 = se.length(), L2 = ew.length();
@@ -293,13 +295,13 @@ function sleeveShell(B, bodyGeo, A, tEnd, ease) {
         const side = new THREE.Vector3().crossVectors(axis, fwd).normalize(), front = new THREE.Vector3().crossVectors(side, axis);
         const ang = Math.atan2(rel.dot(front), -rel.dot(side) * A.side);
         const off = ease * (1 + 0.25 * clamp01(1 - tt)); // a little fuller at the shoulder
-        map.set(v, pos.length / 3); pos.push(P[v * 3] + N[v * 3] * off, P[v * 3 + 1] + N[v * 3 + 1] * off, P[v * 3 + 2] + N[v * 3 + 2] * off);
+        map.set(v, pos.length / 3); pos.push(P[v * 3] + N[v * 3] * off, P[v * 3 + 1] + N[v * 3 + 1] * off, P[v * 3 + 2] + N[v * 3 + 2] * off); src.push(v);
         uv.push(((ang / TAU) + 1.25) % 1, 1 - clamp01(tt / Math.max(0.3, tEnd))); cv.push(cov(v));
       }
       idx.push(map.get(v));
     }
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('cover', new THREE.Float32BufferAttribute(cv, 1)); g.setIndex(idx); g.computeVertexNormals();
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('cover', new THREE.Float32BufferAttribute(cv, 1)); g.setAttribute('src', new THREE.Float32BufferAttribute(src, 1)); g.setIndex(idx); g.computeVertexNormals(); // src: the skin vertex each point came from
   return g;
 }
 
@@ -308,6 +310,7 @@ function sleeveShell(B, bodyGeo, A, tEnd, ease) {
    moves over onto the garment's own outline, where the ring loft takes over (see build). Cut smoothly at the
    neckline, the sleeve end and just below the split. Two material groups: body (0) and sleeves (1). */
 function topShell(B, bodyGeo, o) {
+  const src = [];
   const P = bodyGeo.attributes.position.array, N = bodyGeo.attributes.normal.array, T = bodyGeo.index.array, W = B.mesh.armW, H = B.H;
   const { rings, fBlend, fEnd, e0, f0, f1, sleeves, neckDrop } = o;
   const fOf = v => 1 - P[v * 3 + 1] / H, smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -366,7 +369,7 @@ function topShell(B, bodyGeo, o) {
     if (!cache.has(key)) {
       if (!placed.has(v)) placed.set(v, place(v));
       const p = placed.get(v), [u, vv] = uvOf(v, grp);
-      cache.set(key, pos.length / 3); pos.push(p.x, p.y, p.z); uv.push(u + (wrap && u < 0.5 ? 1 : 0), vv); cv.push(C(v));
+      cache.set(key, pos.length / 3); pos.push(p.x, p.y, p.z); src.push(v); uv.push(u + (wrap && u < 0.5 ? 1 : 0), vv); cv.push(C(v));
       (copies.get(v) || copies.set(v, []).get(v)).push(cache.get(key));
     }
     return cache.get(key);
@@ -378,7 +381,7 @@ function topShell(B, bodyGeo, o) {
     const us = tri.map(v => uvOf(v, grp)[0]), wrap = Math.max(...us) - Math.min(...us) > 0.5; // across the texture seam
     for (const v of tri) idx[grp].push(put(v, grp, wrap));
   }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('cover', new THREE.Float32BufferAttribute(cv, 1));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('cover', new THREE.Float32BufferAttribute(cv, 1)); g.setAttribute('src', new THREE.Float32BufferAttribute(src, 1)); // the skin vertex each point came from
   g.setIndex([...idx[0], ...idx[1]]); g.addGroup(0, idx[0].length, 0); g.addGroup(idx[0].length, idx[1].length, 1); g.computeVertexNormals();
   const nr = g.attributes.normal; // one normal for all copies of a skin vertex: no lighting seam at the sleeve seam or the texture seam
   for (const list of copies.values()) if (list.length > 1) {
@@ -408,6 +411,12 @@ function coverSkin(skin, cloth) {
 function coverCut(m, hem = false) {
   // the edge is anti-aliased with alpha-to-coverage (no stair-steps); garments get a slightly darker turned hem along the cut
   m.alphaToCoverage = true;
+  // the alpha decides which samples the cloth covers, but must not reach the canvas: it is transparent (alpha: true),
+  // so an edge pixel with alpha < 1 let the light page behind show through as a white dotted fringe along every hem,
+  // cuff and neckline (DEF-14). Colour is written as is; alpha is set to 1 wherever the cloth covers a sample.
+  m.blending = THREE.CustomBlending; m.blendEquation = m.blendEquationAlpha = THREE.AddEquation;
+  m.blendSrc = THREE.OneFactor; m.blendDst = THREE.ZeroFactor;
+  m.blendSrcAlpha = THREE.ConstantAlphaFactor; m.blendDstAlpha = THREE.ZeroFactor; m.blendAlpha = 1;
   m.onBeforeCompile = sh => {
     sh.vertexShader = 'attribute float cover;\nvarying float vCover;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vCover = cover;');
     sh.fragmentShader = 'varying float vCover;\n' + sh.fragmentShader
@@ -580,7 +589,14 @@ export function createViewer(container) {
     const skinHex = profile.skin || '#e0ac88', hairHex = profile.hair || '#2b211b';
     const look = { hair: profile.sex === 0 ? 'long' : 'short', beard: 'none', glasses: false, ...(profile.look || {}) };
     const skin = new THREE.MeshPhysicalMaterial({ color: skinHex, roughness: 0.52, sheen: 0.25, sheenColor: new THREE.Color(shade(skinHex, 0.25)), side: THREE.DoubleSide });
-    const add = (geo, mat, shadow = true) => { const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.receiveShadow = true; gp.add(m); return m; };
+    // zLayer: which garment layer is being added (0 = body and face). Where two layers touch (a shirt cuff inside a jacket
+    // sleeve) their surfaces are a fraction of a millimetre apart and the depth test flickered between them, so the shirt
+    // showed through the jacket in streaks (DEF-15): each layer's depth is pulled a little towards the camera.
+    let zLayer = 0;
+    const add = (geo, mat, shadow = true) => {
+      if (zLayer) for (const x of [].concat(mat)) { x.polygonOffset = true; x.polygonOffsetFactor = 0; x.polygonOffsetUnits = -8 * zLayer; } // constant only: a slope term pulled the inner layer forward at the outline
+      const m = new THREE.Mesh(geo, mat); m.castShadow = shadow; m.receiveShadow = true; gp.add(m); return m;
+    };
     const sphere = (c, r, mat, seg = 32) => { const m = add(new THREE.SphereGeometry(1, seg, Math.round(seg * 0.75)), mat); m.position.set(...c); m.scale.set(...r); return m; };
     const fabric = (map, style) => new THREE.MeshPhysicalMaterial({ map, roughness: style === 'blazer' || style === 'coat' ? 0.75 : 0.88, sheen: 0.6, sheenRoughness: 0.75, sheenColor: new THREE.Color(0xffffff).multiplyScalar(0.25), side: THREE.DoubleSide });
 
@@ -661,6 +677,13 @@ export function createViewer(container) {
     // cloth drape (js/drape.js): each piece settles on the body and on the layers under it, instead of copying the skin's shape (DEF-11)
     const useDrape = B.real && typeof Drape !== 'undefined' && opts.drape !== false, colliders = [], drapeLog = [];
     let chain = B.mesh.pos.length + ':' + checksum(B.mesh.pos); // what the next piece rests on
+    const placed = [], lofts = []; // draped pieces so far, inside-out; ring lofts (long hems) that later layers tuck under them
+    const smooth = (geo, weld) => { // new normals; copies of one point share one normal: no seams in the light
+      geo.attributes.position.needsUpdate = true; geo.computeVertexNormals();
+      const nr = geo.attributes.normal, sum = new Float32Array(weld.n * 3);
+      for (let i = 0; i < nr.count; i++) { const u = weld.id[i] * 3; sum[u] += nr.getX(i); sum[u + 1] += nr.getY(i); sum[u + 2] += nr.getZ(i); }
+      for (let i = 0; i < nr.count; i++) { const u = weld.id[i] * 3, l = Math.hypot(sum[u], sum[u + 1], sum[u + 2]) || 1; nr.setXYZ(i, sum[u] / l, sum[u + 1] / l, sum[u + 2] / l); }
+    };
     if (useDrape) { // the body's collider is the same until the body changes: build it once
       if (BODY_COLLIDER.key !== chain) { BODY_COLLIDER.key = chain; BODY_COLLIDER.C = Drape.collider(B.mesh.pos, B.mesh.tri, bodyGeo.attributes.normal.array, 3); }
       colliders.push({ C: BODY_COLLIDER.C, gap: 0.35, body: true });
@@ -678,16 +701,22 @@ export function createViewer(container) {
         DRAPE_CACHE.set(key, r); if (DRAPE_CACHE.size > 40) DRAPE_CACHE.delete(DRAPE_CACHE.keys().next().value);
       }
       chain = key;
-      P.set(r.pos); geo.attributes.position.needsUpdate = true; geo.computeVertexNormals();
-      const nr = geo.attributes.normal, sum = new Float32Array(r.weld.n * 3); // copies of one point share one normal: no seams in the light
-      for (let i = 0; i < nr.count; i++) { const u = r.weld.id[i] * 3; sum[u] += nr.getX(i); sum[u + 1] += nr.getY(i); sum[u + 2] += nr.getZ(i); }
-      for (let i = 0; i < nr.count; i++) { const u = r.weld.id[i] * 3, l = Math.hypot(sum[u], sum[u + 1], sum[u + 2]) || 1; nr.setXYZ(i, sum[u] / l, sum[u + 1] / l, sum[u + 2] / l); }
-      if (!r.C) r.C = Drape.collider(P, geo.index.array, nr.array, 3); // kept with the cached result
+      P.set(r.pos); smooth(geo, r.weld);
+      if (!r.C) r.C = Drape.collider(Float32Array.from(P), geo.index.array, Float32Array.from(geo.attributes.normal.array), 3); // kept with the cached result
       colliders.push({ C: r.C, body: false }); // the next layer rests on this one
+      // the pieces under it stay under it (paired by the skin vertex each point was cut from)
+      const sa = geo.attributes.src, ca = geo.attributes.cover, skin = bodyGeo.attributes.position.array;
+      for (const L of lofts) if (Drape.tuck(L.attributes.position.array, r.C, (i, x, y, z) => { // outward from the torso's centre line
+        const R = Body3D.ringAt(B.torso, Math.min(Math.max(1 - y / B.H, B.torso[0].f), B.torso[B.torso.length - 1].f)), dx = x - R.cx, dz = z - R.cz, d = Math.hypot(dx, dz) || 1;
+        return [dx / d, 0, dz / d];
+      })) { L.attributes.position.needsUpdate = true; L.computeVertexNormals(); }
+      if (sa) for (const q of placed) if (q.geo.attributes.src && Drape.order({ pos: q.geo.attributes.position.array, src: q.geo.attributes.src.array }, { pos: P, src: sa.array, cover: ca && ca.array }, skin)) smooth(q.geo, q.weld);
+      placed.push({ geo, weld: r.weld });
       drapeLog.push({ name: o.name, vertices: r.stats.vertices, ms: Math.round(performance.now() - t0), cached: hit, learned: !!learned.model });
       return geo;
     };
     for (const k of keys) {
+      zLayer++;
       const it = layers[k], g = it.g, color = it.color, geo = Body3D.garment(B, profile, it);
       const lift = extra; extra += 0.25; // later layers sit a little further out
       const up = r => inflate(r, lift);
@@ -719,7 +748,7 @@ export function createViewer(container) {
           const top = topShell(B, bodyGeo, { rings, fBlend: B.levels.chest, fEnd: looseHem ? fJoin + 0.012 : R1, e0, f0: R0, f1: R1, sleeves, neckDrop });
           drape(top, { name: g.name, bodyGap: e0 * 0.6, gravity: g.layer === 'outer' ? 0.06 : 0.04 });
           add(top, [coverCut(fabric(tex, g.style), true), coverCut(fabric(paintTube(g, color, cuffy ? 'cuff' : 'sleeve', 0, 1), g.style), true)]);
-          if (looseHem) add(loft([Body3D.ringAt(rings, fJoin - 0.05), ...rings.filter(r => r.f > fJoin - 0.05 + 1e-6)], { f0: R0, f1: R1 }), fabric(tex, g.style)); // starts well above the hand-over: its shading there is already settled
+          if (looseHem) lofts.push(add(loft([Body3D.ringAt(rings, fJoin - 0.05), ...rings.filter(r => r.f > fJoin - 0.05 + 1e-6)], { f0: R0, f1: R1 }), fabric(tex, g.style)).geometry); // starts well above the hand-over: its shading there is already settled
         } else add(loft(rings), fabric(paintBody(g, color, under, it.ev, geo.topF, geo.hemF, opts.heatmap, kind), g.style));
         if (shelled) { /* sleeves are part of the top shell */ }
         else if (geo.sleeves && B.real) geo.sleeves.forEach((S, si) => {
@@ -755,6 +784,7 @@ export function createViewer(container) {
       }
     }
 
+    zLayer = 0; // the head keeps its own offsets (face decal)
     // ---- head ----
     const hd = B.head, hasPhoto = !!(profile.face && profile.face.src);
     if (B.real) realFace(B, profile, look, hairHex, hasPhoto, bodyGeo, add, sphere);

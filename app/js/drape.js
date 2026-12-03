@@ -349,6 +349,48 @@ const Drape = (() => {
     }
     return { inside: inside / n, roughness: cnt ? rough / cnt : 0, vertices: n };
   }
+  /* ---------- layer order: an inner piece stays under the one put on over it ----------
+     Every piece is cut from the same skin, so each garment point knows the skin vertex it came from (src). Where the
+     outer piece covers a skin vertex, the inner piece's point from that vertex must stay closer to the skin than the
+     outer one by `gap`, or it shows through in streaks (a shirt cuff through a jacket sleeve, DEF-15). Pairing by skin
+     vertex, not by nearest surface, keeps a sleeve with its sleeve where the arm hangs next to the body; where the outer
+     piece does not cover (the cuff below the sleeve, the collar above the lapels) the inner one is left as it is.
+     inner/outer: { pos, src, cover? }; skin: body positions. Moves inner.pos in place; returns how many points moved. */
+  function order(inner, outer, skin, gap = 0.3) {
+    const nv = skin.length / 3, lim = new Float32Array(nv).fill(Infinity);
+    for (let i = 0; i < outer.src.length; i++) {
+      if (outer.cover && outer.cover[i] < 0.3) continue;
+      const v = outer.src[i]; if (v < 0 || v >= nv) continue;
+      const d = Math.hypot(outer.pos[i * 3] - skin[v * 3], outer.pos[i * 3 + 1] - skin[v * 3 + 1], outer.pos[i * 3 + 2] - skin[v * 3 + 2]);
+      lim[v] = Math.min(lim[v], d - gap);
+    }
+    let moved = 0;
+    for (let i = 0; i < inner.src.length; i++) {
+      const v = inner.src[i]; if (v < 0 || v >= nv || lim[v] === Infinity) continue;
+      const dx = inner.pos[i * 3] - skin[v * 3], dy = inner.pos[i * 3 + 1] - skin[v * 3 + 1], dz = inner.pos[i * 3 + 2] - skin[v * 3 + 2], d = Math.hypot(dx, dy, dz);
+      if (d <= lim[v] || d < 1e-6) continue;
+      const k = Math.max(0.1, lim[v]) / d; // along the line from the skin: never into the body
+      inner.pos[i * 3] = skin[v * 3] + dx * k; inner.pos[i * 3 + 1] = skin[v * 3 + 1] + dy * k; inner.pos[i * 3 + 2] = skin[v * 3 + 2] + dz * k; moved++;
+    }
+    return moved;
+  }
+
+  /* ---------- tuck: a piece with no skin pairing (a ring loft, e.g. a long shirt's hem) goes under an outer piece ----------
+     Each point outside the outer surface, or closer than `depth` under it, moves to `depth` under it, counting only
+     outer surface that faces the same way as the point (out(i): its outward direction): where an arm hangs next to the
+     hips, the inside of the jacket sleeve faces the body and must not pull the shirt into the sleeve. */
+  function tuck(pos, C, out, { depth = 0.3, band = 2, passes = 2 } = {}) {
+    let moved = 0;
+    for (let pass = 0; pass < passes; pass++) for (let i = 0; i < pos.length / 3; i++) {
+      const px = pos[i * 3], py = pos[i * 3 + 1], pz = pos[i * 3 + 2], l = near(C, px, py, pz, band);
+      const s = l.length ? signedDist(C, l, px, py, pz) : null;
+      if (!s || s.d <= -depth || s.d > band) continue;
+      const o = out(i, px, py, pz); if (s.nx * o[0] + s.ny * o[1] + s.nz * o[2] < 0.5) continue;
+      const k = -depth - s.d; pos[i * 3] += s.nx * k; pos[i * 3 + 1] += s.ny * k; pos[i * 3 + 2] += s.nz * k; moved++;
+    }
+    return moved;
+  }
+
   function maxStretch(pos0, pos1, index) {
     const W = weld(pos0), T = topology(index, W); let m = 0;
     for (const [p, q] of T.edges) {
@@ -360,7 +402,7 @@ const Drape = (() => {
     return m;
   }
 
-  return { collider, vertexNormals, signedDist, near, relax, measure, maxStretch, weld, FEATURES, features, targets, tangents, predict, gap };
+  return { collider, vertexNormals, signedDist, near, relax, order, tuck, measure, maxStretch, weld, FEATURES, features, targets, tangents, predict, gap };
 })();
 
 if (typeof module !== 'undefined') module.exports = { Drape };

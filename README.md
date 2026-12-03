@@ -25,7 +25,7 @@ Demo scenes: `index.html?demo=shop`, `?demo=product`, `?demo=ops`, `?demo=biz`, 
 | **Customer body twin** | Measurements or photos → a 3D twin of the shopper → each garment is fitted per body region with a fit score, best size and return risk |
 | **Store operations twin** | Sensor → Holt smoothing → 75-minute forecast → test a release on a copy of production → quality gates → release or block |
 
-Staff tabs (top right of the store): **Store Twin**, **Business Case** (NPV, payback, sensitivity, break-even), **Quality Lab** (48 tests traced to 15 requirements, defect log of 13 defects found and fixed), and **Course Map**.
+Staff tabs (top right of the store): **Store Twin**, **Business Case** (NPV, payback, sensitivity, break-even), **Quality Lab** (49 tests traced to 15 requirements, defect log of 16 defects found and fixed), and **Course Map**.
 
 ## How the clothes sit on the body
 
@@ -37,7 +37,7 @@ Each garment starts as the body's skin pushed out by the size chart's ease. A cl
 node app/tools/run_tests.js
 ```
 
-The result is 46 passed and 2 skipped. The 2 skipped tests need a browser canvas and pass in the Quality Lab tab.
+The result is 47 passed and 2 skipped. The 2 skipped tests need a browser canvas and pass in the Quality Lab tab.
 
 Key results (synthetic data, fixed seeds):
 
