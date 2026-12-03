@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TwinFit — Digital Twin Fashion Store</title>
+<meta name="description" content="An online clothing store where you try every piece on your own digital twin, built from your photos, before you buy.">
+<link rel="stylesheet" href="css/styles.css?v=6">
+</head>
+<body>
+<div class="promo">Free returns for 30 days · Try every piece on <b>your own twin</b> before you buy</div>
+<header class="topbar">
+  <a class="brand" href="#shop" data-tab="shop">
+    <span class="logo" aria-hidden="true">
+      <svg viewBox="0 0 32 32" width="30" height="30"><circle cx="11" cy="16" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="21" cy="16" r="9" fill="none" stroke="var(--accent)" stroke-width="2.4"/></svg>
+    </span>
+    <div><strong>TwinFit</strong><small>Online Store</small></div>
+  </a>
+  <nav class="tabs store-nav" aria-label="Store">
+    <button data-tab="shop" class="active">Shop</button>
+    <button data-tab="twin">My Twin <span class="dot-new" id="twinDot" hidden></span></button>
+  </nav>
+  <nav class="tabs staff-nav" aria-label="Staff area" hidden>
+    <button data-tab="shop" class="back">← Back to store</button>
+    <span class="staff-label">Staff area</span>
+    <button data-tab="ops">Store Twin</button>
+    <button data-tab="biz">Business Case</button>
+    <button data-tab="qa">Quality Lab</button>
+    <button data-tab="map">Course Map</button>
+  </nav>
+  <div class="top-right">
+    <button class="link-btn" id="staffBtn" title="Operations twin, business case and tests">Staff area</button>
+    <button class="bag-btn" id="bagBtn" aria-label="Open bag">Bag <span id="bagCount">0</span></button>
+  </div>
+</header>
+
+<main>
+<!-- ============================ SHOP ============================ -->
+<section id="tab-shop" class="tab-panel active">
+  <div class="welcome" id="welcome"></div>
+  <div class="shop-layout">
+    <aside class="stage card" aria-label="Fitting room">
+      <div class="stage-head">
+        <div>
+          <h2>Fitting room</h2>
+          <p class="muted small" id="stageWho"></p>
+        </div>
+        <label class="switch small"><input type="checkbox" id="heatToggle"><span></span> Fit map</label>
+      </div>
+      <div class="clash" id="clashAlert" role="alert" hidden></div>
+      <div class="avatar-wrap" id="avatarStage"></div>
+      <div class="legend" id="heatLegend" hidden>
+        <span style="--c:#e5484d">Too tight</span><span style="--c:#f08c2a">Snug</span><span style="--c:#1f9d63">Good</span><span style="--c:#2f8fce">Relaxed</span><span style="--c:#6d5ce8">Too loose</span>
+      </div>
+      <div class="outfit-list" id="outfitList"></div>
+      <div class="stage-actions">
+        <button class="primary" id="addLook" disabled>Add look to bag</button>
+        <button class="ghost" id="clearOutfit">Take all off</button>
+      </div>
+    </aside>
+
+    <div class="catalog-col">
+      <div class="toolbar">
+        <div class="chips" id="filterChips">
+          <button class="chip active" data-f="all">All</button>
+          <button class="chip" data-f="top">Tops</button>
+          <button class="chip" data-f="bottom">Trousers &amp; skirts</button>
+          <button class="chip" data-f="dress">Dresses</button>
+          <button class="chip" data-f="outer">Jackets &amp; coats</button>
+        </div>
+        <label class="sort">Sort
+          <select id="sortSel">
+            <option value="fit">Best fit for me</option>
+            <option value="priceAsc">Price: low to high</option>
+            <option value="priceDesc">Price: high to low</option>
+            <option value="green">Lowest CO₂</option>
+          </select>
+        </label>
+      </div>
+      <div class="grid" id="catalog"></div>
+    </div>
+  </div>
+
+  <!-- product drawer -->
+  <div class="drawer" id="productDrawer" aria-hidden="true">
+    <div class="drawer-body card" role="dialog" aria-modal="true" aria-labelledby="pdName">
+      <button class="close" data-close aria-label="Close">×</button>
+      <div class="pd-grid">
+        <div class="pd-preview" id="pdPreview"></div>
+        <div>
+          <p class="eyebrow" id="pdCat"></p>
+          <h2 id="pdName"></h2>
+          <p class="price" id="pdPrice"></p>
+          <div class="swatches" id="pdColors"></div>
+          <h4>Size <span class="muted small">— your size is marked</span></h4>
+          <div class="sizes" id="pdSizes"></div>
+          <div class="fit-box" id="pdFit"></div>
+          <div class="pd-actions">
+            <button class="primary" id="pdTry">Try on my twin</button>
+            <button class="dark" id="pdAdd">Add to bag</button>
+          </div>
+          <h4>Goes well with</h4>
+          <div class="mini-row" id="pdLook"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ MY TWIN (profile) ============================ -->
+<section id="tab-twin" class="tab-panel">
+  <form id="bodyForm" novalidate>
+  <div class="twin-layout">
+    <div class="card">
+      <p class="eyebrow">My profile</p>
+      <h2>Build your twin from photos</h2>
+      <p class="muted">Add your height and a few photos. TwinFit reads your shape and fills in your measurements for you. Your photos and face stay on this device and are never uploaded.</p>
+
+      <h3 class="step"><span>1</span> About you</h3>
+      <div class="seg" role="radiogroup" aria-label="Fit">
+        <label><input type="radio" name="sex" value="0" checked> Women's fit</label>
+        <label><input type="radio" name="sex" value="1"> Men's fit</label>
+      </div>
+      <div class="form-grid">
+        <label data-field="height">Height (cm) <span class="src"></span><input name="height" type="number" step="0.5" placeholder="e.g. 168"><em class="err"></em></label>
+        <label data-field="weight">Weight (kg) <span class="muted small">optional</span> <span class="src"></span><input name="weight" type="number" step="0.5" placeholder="we can estimate it"><em class="err"></em></label>
+      </div>
+
+      <h3 class="step"><span>2</span> Your photos</h3>
+      <div class="shots" id="shots">
+        <div class="shot" data-view="front"><b>Front</b><span class="need">needed</span></div>
+        <div class="shot" data-view="side"><b>Side</b><span class="need">recommended</span></div>
+        <div class="shot" data-view="back"><b>Back</b><span class="need">optional</span></div>
+        <div class="shot" data-view="face"><b>Face</b><span class="need">optional · close-up</span></div>
+      </div>
+      <ul class="tips">
+        <li>Plain wall behind you, good light</li>
+        <li>Fitted clothes, whole body in the picture</li>
+        <li>Arms held a little away from your body</li>
+        <li>Face close-up: look at the camera, no glasses or hat, so your twin gets your face</li>
+      </ul>
+      <p class="small muted">No photos to hand? <button type="button" class="link-btn" id="sampleBtn">Try it with sample photos</button></p>
+
+      <h3 class="step"><span>3</span> Build</h3>
+      <button type="button" class="primary big" id="buildBtn" disabled>Build my twin</button>
+      <ol class="scan-steps" id="scanSteps" hidden>
+        <li>Finding you in each photo (on-device body detection)</li>
+        <li>Measuring shoulders, chest, waist and hips</li>
+        <li>Building your twin and its face</li>
+      </ol>
+      <p class="scan-error" id="scanError" role="alert" hidden></p>
+    </div>
+
+    <div class="card">
+      <div class="notice" id="twinNotice" role="status" hidden>
+        <div class="notice-icon" aria-hidden="true">✓</div>
+        <div>
+          <b>Your twin is ready</b>
+          <p id="noticeText"></p>
+          <div class="notice-actions">
+            <button type="button" class="ghost" id="noticeEdit">Adjust numbers</button>
+            <button type="button" class="primary" id="noticeShop">Looks right, start shopping</button>
+          </div>
+        </div>
+      </div>
+      <div class="twin-preview">
+        <div class="avatar-wrap tall" id="bodyPreview"></div>
+        <div>
+          <h3>Your measurements</h3>
+          <div class="form-grid one">
+            <label data-field="chest">Chest / bust (cm) <span class="src"></span><input name="chest" type="number" step="0.5"><em class="err"></em></label>
+            <label data-field="waist">Waist (cm) <span class="src"></span><input name="waist" type="number" step="0.5"><em class="err"></em></label>
+            <label data-field="hips">Hips (cm) <span class="src"></span><input name="hips" type="number" step="0.5"><em class="err"></em></label>
+            <label data-field="shoulder">Shoulder width (cm) <span class="src"></span><input name="shoulder" type="number" step="0.5"><em class="err"></em></label>
+          </div>
+          <div class="key"><span class="k auto">from your photos</span><span class="k edited">changed by you</span></div>
+          <div class="swatch-row"><span class="small muted">Skin</span><span class="swatches" id="skinSw"></span></div>
+          <div class="swatch-row"><span class="small muted">Hair</span><span class="swatches" id="hairSw"></span></div>
+          <div class="look-row"><span class="small muted">Hair style</span><span class="look-chips" id="hairStyleSel"></span></div>
+          <div class="look-row" id="faceLookRow"><span class="small muted">Beard</span><span class="look-chips" id="beardSel"></span>
+            <label class="look-chip-toggle"><input type="checkbox" id="glassesTog"> Glasses</label></div>
+          <p class="small face-row" id="faceRow" hidden>Your twin uses your face. <button type="button" class="link-btn" id="removeFace">Use a plain face</button></p>
+          <div class="twin-facts" id="twinFacts"></div>
+          <button type="submit" class="dark full">Save my twin</button>
+          <p class="note" id="bodyMsg" role="status"></p>
+          <p class="small"><button type="button" class="link-btn" id="estimateBtn">No photos? Estimate from height and weight</button></p>
+          <p class="small"><button type="button" class="link-btn danger" id="deleteTwin">Delete my twin and photos</button></p>
+        </div>
+      </div>
+      <details class="model-card">
+        <summary>How the twin is measured</summary>
+        <p>First, <b>MediaPipe Pose</b> (Google, open source, running on this device) finds you in each photo and marks 33 body points. Shoulders and hip joints set where each measurement is taken, so a long or short torso is measured in the right place, and the person mask it returns separates you from any background. If MediaPipe cannot run, the basic method below is used.</p>
+        <p><b>Your face:</b> MediaPipe Face Landmarker marks 478 points on your face (from the close-up, or from your head in the front photo). The face is turned upright using the eyes, cut out along its outline and placed on your twin's head; the head takes your face's width-to-height shape, and the skin colour is read from your cheeks and forehead.</p>
+        <p>Basic method: each photo is split into person and background: the background colour is read from the photo’s edges, and every pixel is compared with it. The largest connected region (breadth-first search) is you. Your height is the ruler: centimetres per pixel = your height ÷ your height in the photo. Widths are read at shoulder, chest, waist and hip height. The front width and side depth give each circumference as an ellipse. With no side photo, typical body depths are used, which is less exact.</p>
+        <p>Weight, if you leave it empty, is estimated by linear regression (least squares) from height, chest, waist, hips and fit: <span id="weightRmse"></span>. Estimating measurements from height and weight alone uses four more regressions:</p>
+        <table class="tbl" id="regTable"></table>
+        <p class="muted small">Models are trained on synthetic, illustrative data.</p>
+      </details>
+    </div>
+  </div>
+  </form>
+
+  <div class="drawer" id="camModal" aria-hidden="true">
+    <div class="drawer-body card cam-body" role="dialog" aria-modal="true" aria-label="Camera">
+      <button class="close" data-close aria-label="Close">×</button>
+      <h3 id="camTitle">Front photo</h3>
+      <video id="camVideo" playsinline muted></video>
+      <div class="row-actions"><button type="button" class="primary" id="snapBtn">Take photo</button><button type="button" class="ghost" data-close>Cancel</button></div>
+    </div>
+  </div>
+</section>
+<!-- ============================ STORE TWIN ============================ -->
+<section id="tab-ops" class="tab-panel">
+  <div class="ops-head card">
+    <div>
+      <p class="eyebrow">Project BIS-CT-35-EC · Mini digital twin of the e-commerce platform</p>
+      <h2>Store operations twin</h2>
+      <p class="muted">Sensor → API → twin state (Holt smoothing) → forecast → test a risky change on the twin before users. One tick = 5 minutes of store time.</p>
+    </div>
+    <div class="ops-controls">
+      <button class="primary" id="simToggle">Pause</button>
+      <label>Speed <select id="simSpeed"><option value="1">1×</option><option value="3" selected>3×</option><option value="8">8×</option></select></label>
+      <button class="ghost" id="saleBtn">Start flash sale</button>
+      <span class="pill" id="clock">Day 1 · 05:00</span>
+    </div>
+  </div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="ops-grid">
+    <div class="card">
+      <div class="card-head"><h3>Traffic: production vs twin vs forecast</h3><span class="muted small">visitors / minute</span></div>
+      <canvas id="chartTraffic" height="230"></canvas>
+      <div class="legend-line"><span class="l1">Production (truth)</span><span class="l2">Twin state</span><span class="l3">Forecast (+75 min)</span><span class="l4">Capacity</span></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Service health</h3><span class="muted small">p95 latency (ms) · checkout errors (%)</span></div>
+      <canvas id="chartHealth" height="230"></canvas>
+      <div class="legend-line"><span class="l5">p95 latency</span><span class="l6">Checkout errors (% × 10)</span><span class="l7">Gate 800 ms</span></div>
+    </div>
+  </div>
+
+  <div class="alert" id="earlyWarning" hidden></div>
+
+  <div class="ops-grid three">
+    <div class="card">
+      <h3>1 · Capacity what-if</h3>
+      <p class="muted small">Test a scaling plan on the twin before the peak arrives.</p>
+      <label class="range">Servers in plan: <b id="srvVal">5</b><input type="range" id="srvPlan" min="2" max="10" value="5"></label>
+      <div class="row-actions"><button class="ghost" id="testScale">Test plan on twin</button><button class="dark" id="applyScale">Apply to production</button></div>
+      <div id="scaleResult" class="result"></div>
+    </div>
+    <div class="card">
+      <h3>2 · Test a change on the twin</h3>
+      <p class="muted small">Change request → simulate on twin (normal + sale-peak load) → quality gates → release or reject.</p>
+      <select id="releaseSel" class="full"></select>
+      <div class="row-actions"><button class="primary" id="simRelease">Simulate on twin</button><button class="danger-ghost" id="deployDirect">Deploy straight to production</button></div>
+      <div id="releaseResult" class="result"></div>
+    </div>
+    <div class="card">
+      <h3>3 · Resilience drill</h3>
+      <p class="muted small">Inject a payment-gateway outage. With resilience patterns on, the store moves through the 4 Rs and fails over to gateway B.</p>
+      <label class="switch"><input type="checkbox" id="resToggle" checked><span></span> Circuit breaker + gateway B (redundancy &amp; diversity)</label>
+      <div class="row-actions"><button class="danger-ghost" id="chaosBtn">Inject gateway A outage (2 h)</button></div>
+      <div class="rstates" id="rStates">
+        <span data-s="Normal">Normal</span><span data-s="Recognition">Recognition</span><span data-s="Resistance">Resistance</span><span data-s="Recovery">Recovery</span><span data-s="Reinstatement">Reinstatement</span>
+      </div>
+      <div id="chaosResult" class="result"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head"><h3>Change log (configuration status accounting)</h3><span class="muted small">every change is a versioned configuration item</span></div>
+    <table class="tbl" id="changeLog"><thead><tr><th>Time</th><th>Version</th><th>Change</th><th>Route</th><th>Gate result</th><th>Outcome</th><th>Lost orders</th></tr></thead><tbody></tbody></table>
+  </div>
+</section>
+
+<!-- ============================ BUSINESS CASE ============================ -->
+<section id="tab-biz" class="tab-panel">
+  <div class="biz-grid">
+    <div class="card">
+      <h2>Business case</h2>
+      <p class="muted">Is the cost of building and running the twins lower than the cost and risk of testing changes directly in production — and of avoidable returns? Move the drivers; every number recalculates.</p>
+      <div id="bizInputs" class="biz-inputs"></div>
+      <button class="ghost" id="bizFromTwin">Use catch rate &amp; orders/hour measured by the Store Twin</button>
+      <button class="ghost" id="bizReset">Reset defaults</button>
+    </div>
+    <div>
+      <div class="kpis" id="bizKpis"></div>
+      <div class="card">
+        <div class="card-head"><h3>Cumulative cash flow (3 years)</h3><span class="muted small">discounted</span></div>
+        <canvas id="chartCash" height="210"></canvas>
+      </div>
+      <div class="two-col equal">
+        <div class="card">
+          <h3>Sensitivity (NPV, each driver ±30 %)</h3>
+          <div id="tornado"></div>
+        </div>
+        <div class="card">
+          <h3>Where the benefit comes from</h3>
+          <div id="benefitBars"></div>
+          <p class="muted small" id="greenLine"></p>
+        </div>
+      </div>
+      <div class="card memo" id="memo"></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ QUALITY LAB ============================ -->
+<section id="tab-qa" class="tab-panel">
+  <div class="card ops-head">
+    <div>
+      <p class="eyebrow">Quality plan · testing metrics · model evaluation</p>
+      <h2>Quality Lab</h2>
+      <p class="muted">The automated test suite runs inside the browser. Each test traces back to a requirement — the same evidence a quality review or sign-off would ask for.</p>
+    </div>
+    <div class="ops-controls"><button class="primary" id="runTests">Run test suite</button></div>
+  </div>
+  <div class="kpis" id="qaKpis"></div>
+  <div class="two-col equal">
+    <div class="card">
+      <h3>Test results</h3>
+      <table class="tbl" id="testTable"><thead><tr><th>ID</th><th>Level</th><th>Test</th><th>Req.</th><th>Result</th></tr></thead><tbody></tbody></table>
+    </div>
+    <div>
+      <div class="card">
+        <h3>Requirements traceability</h3>
+        <table class="tbl" id="traceTable"></table>
+      </div>
+      <div class="card">
+        <h3>Return-risk model: confusion matrix (hold-out set)</h3>
+        <div id="confusion"></div>
+      </div>
+      <div class="card">
+        <h3>Defect log from development</h3>
+        <table class="tbl" id="defectTable"></table>
+        <p class="muted small" id="ddpLine"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================ COURSE MAP ============================ -->
+<section id="tab-map" class="tab-panel">
+  <div class="card">
+    <h2>Course map — where each source shows up in TwinFit</h2>
+    <p class="muted">Every lecture, project catalogue and research note in the course folder is used somewhere in this application.</p>
+    <table class="tbl" id="mapTable"></table>
+  </div>
+</section>
+</main>
+
+<!-- Bag -->
+<div class="drawer side" id="bagDrawer" aria-hidden="true">
+  <div class="drawer-body card" role="dialog" aria-modal="true" aria-label="Your bag">
+    <button class="close" data-close aria-label="Close">×</button>
+    <h2>Your bag</h2>
+    <div id="bagItems"></div>
+    <div class="bag-total" id="bagTotal"></div>
+    <button class="primary full" id="checkoutBtn">Checkout (demo)</button>
+    <p class="muted small">Demo store: no payment is taken and no data is sent anywhere.</p>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<footer class="foot">TwinFit Online Store · a BIS 602 Software &amp; Systems Quality project · demo store, all data synthetic · your photos never leave this device</footer>
+
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.js","three/addons/controls/OrbitControls.js":"./vendor/three/OrbitControls.js"}}</script>
+<script src="js/data.js"></script>
+<script src="js/ml.js"></script>
+<script src="js/algorithms.js"></script>
+<script src="js/fit.js?v=7"></script>
+<script src="js/avatar.js?v=4"></script>
+<script src="js/body3d.js?v=6"></script>
+<script src="js/human_mesh.js?v=1"></script>
+<script src="js/human.js?v=8"></script>
+<script src="js/scan.js?v=10"></script>
+<script src="js/twin.js"></script>
+<script src="js/economics.js"></script>
+<script src="js/charts.js"></script>
+<script src="js/tests.js?v=7"></script>
+<script src="js/app.js?v=21"></script>
+</body>
+</html>
