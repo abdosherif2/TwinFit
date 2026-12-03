@@ -223,6 +223,56 @@ BodyScan.measure = function (views, heightCm, sex = 0) {
   };
 };
 
+/* ---------------- 3b. plausibility check (DEF-04) ----------------
+   A photo can be misread (loose or open clothes, a hand in a pocket, a busy
+   background). Each number is predicted from the other three, the height and
+   the sex (and the weight, if given) by least squares on the body dataset, so
+   a big but consistent body is not flagged, only a number that does not agree
+   with the rest. The worst number more than Z residual standard deviations
+   away is replaced by its prediction, then the check runs again (at most 4).
+   When two or more are out, all four become typical for the height and sex. */
+BodyScan.PLAUSIBLE_Z = 3;
+BodyScan.MEASURES = ['shoulder', 'chest', 'waist', 'hips'];
+BodyScan.priors = function (withWeight) {
+  const key = withWeight ? 'w' : 'h';
+  BodyScan._priors = BodyScan._priors || {};
+  if (BodyScan._priors[key]) return BodyScan._priors[key];
+  const rows = generateBodyDataset(1500, 99), out = {};
+  for (const k of BodyScan.MEASURES) {
+    const others = BodyScan.MEASURES.filter(o => o !== k);
+    const fx = r => [r.height, r.sex, ...(withWeight ? [r.weight] : []), ...others.map(o => r[o])];
+    const m = ML.fitLinear(rows.map(fx), rows.map(r => r[k]));
+    const res = rows.map(r => r[k] - m.predict(fx(r)));
+    out[k] = { predict: p => m.predict(fx(p)), sd: Math.sqrt(res.reduce((s, v) => s + v * v, 0) / res.length) };
+    const bx = r => [r.height, r.sex, ...(withWeight ? [r.weight] : [])], b = ML.fitLinear(rows.map(bx), rows.map(r => r[k]));
+    out[k].typical = p => b.predict(bx(p)); // from height and sex (and weight) alone
+  }
+  return (BodyScan._priors[key] = out);
+};
+/* m: { shoulder, chest, waist, hips }; p: { height, sex, weight? } -> { values, fixed: [{ k, from, to }] } */
+BodyScan.plausible = function (m, p) {
+  const withW = typeof p.weight === 'number' && p.weight > 0;
+  const pr = BodyScan.priors(withW), Z = BodyScan.PLAUSIBLE_Z, r1 = v => Math.round(v * 2) / 2;
+  const values = { ...m }, fixed = [];
+  for (let round = 0; round < 4; round++) {
+    const q = { ...values, height: p.height, sex: p.sex ? 1 : 0, weight: p.weight };
+    let worst = null;
+    for (const k of BodyScan.MEASURES) {
+      if (fixed.some(f => f.k === k)) continue;
+      const exp = pr[k].predict(q), z = Math.abs(values[k] - exp) / pr[k].sd;
+      if (z > Z && (!worst || z > worst.z)) worst = { k, z, exp };
+    }
+    if (!worst) break;
+    values[worst.k] = r1(worst.exp); fixed.push({ k: worst.k, from: m[worst.k], to: values[worst.k] });
+  }
+  if (fixed.length >= 2) { // two or more numbers out: the reading as a whole can't be trusted, so all four become typical
+    const q = { height: p.height, sex: p.sex ? 1 : 0, weight: p.weight };
+    const all = BodyScan.MEASURES.map(k => ({ k, from: m[k], to: r1(pr[k].typical(q)) }));
+    return { values: Object.fromEntries(all.map(f => [f.k, f.to])), fixed: all, unreliable: true };
+  }
+  return { values, fixed, unreliable: false };
+};
+
 /* ---------------- 4. weight regression (least squares) ---------------- */
 BodyScan.trainWeight = function () {
   const rows = generateBodyDataset();
@@ -238,6 +288,18 @@ BodyScan.nearest = (rgb, palette) => palette.reduce((best, hex) => {
   const n = parseInt(hex.slice(1), 16), d = (rgb[0] - (n >> 16)) ** 2 + (rgb[1] - ((n >> 8) & 255)) ** 2 + (rgb[2] - (n & 255)) ** 2;
   return d < best.d ? { hex, d } : best;
 }, { hex: palette[0], d: Infinity }).hex;
+/* Skin-like pixel (Kovac et al. RGB rule, DEF-05): drops hair, beard, glasses frames, shadows and walls. */
+BodyScan.isSkin = (r, g, b) => r > 95 && g > 40 && b > 20 && Math.max(r, g, b) - Math.min(r, g, b) > 15 && Math.abs(r - g) > 15 && r > g && r > b;
+/* Median colour of the skin-like pixels in a box; null when too few are found. */
+BodyScan.skinOf = function (rgba, w, inside, x0, y0, x1, y1) {
+  const R = [], G = [], B = [], h = rgba.length / 4 / w;
+  for (let y = Math.max(0, y0); y <= Math.min(h - 1, y1); y++) for (let x = Math.max(0, x0); x <= Math.min(w - 1, x1); x++) {
+    if (inside && !inside(x, y)) continue;
+    const i = (y * w + x) * 4;
+    if (BodyScan.isSkin(rgba[i], rgba[i + 1], rgba[i + 2])) { R.push(rgba[i]); G.push(rgba[i + 1]); B.push(rgba[i + 2]); }
+  }
+  return R.length >= 6 ? [median(R), median(G), median(B)] : null;
+};
 BodyScan.colours = function (rgba, mask, prof, skins, hairs) {
   const { w, d } = mask;
   const pick = (f0, f1, half) => {
@@ -247,7 +309,10 @@ BodyScan.colours = function (rgba, mask, prof, skins, hairs) {
         if (d[y * w + x]) { const i = (y * w + x) * 4; R.push(rgba[i]); G.push(rgba[i + 1]); B.push(rgba[i + 2]); }
     return R.length ? [median(R), median(G), median(B)] : null;
   };
-  const face = pick(0.06, 0.1, 0.02), crown = pick(0.003, 0.02, 0.03);
+  // skin: forehead to cheekbones (above a beard), skin-like pixels only, so hair, beard and glasses are left out
+  const face = BodyScan.skinOf(rgba, mask.w, (x, y) => d[y * w + x],
+    Math.round(prof.cx - 0.025 * prof.H), Math.round(prof.top + 0.03 * prof.H), Math.round(prof.cx + 0.025 * prof.H), Math.round(prof.top + 0.07 * prof.H));
+  const crown = pick(0.003, 0.02, 0.03);
   return { skin: face ? BodyScan.nearest(face, skins) : null, hair: crown ? BodyScan.nearest(crown, hairs) : null };
 };
 
@@ -349,6 +414,13 @@ BodyScan.drawAnalysis = function (canvas, img, mask, prof, landmarks = null) {
 
 /* ---------------- MediaPipe (on-device person mask + 33 body landmarks) ---------------- */
 BodyScan.mp = { landmarker: null, loading: null, face: null, faceLoading: null, vision: null, error: '' };
+/* MediaPipe's WebAssembly writes its start-up notes ("INFO: Created TensorFlow Lite XNNPACK delegate for CPU")
+   through console.error, so they look like errors (DEF-10). Only those INFO lines are turned into console.info. */
+if (typeof window !== 'undefined' && typeof console !== 'undefined' && !console.__twinfitInfo) {
+  const err = console.error.bind(console);
+  console.error = (...a) => (typeof a[0] === 'string' && /^(INFO|W\d{4}|I\d{4})[: ]/.test(a[0]) ? console.info(...a) : err(...a));
+  console.__twinfitInfo = true;
+}
 /* Loads the vendored MediaPipe library once; both models share it. */
 BodyScan.loadVision = function () {
   const mp = BodyScan.mp;
@@ -423,17 +495,63 @@ BodyScan.cutFace = function (img, geo, outH = 200) { // upright crop of the face
   ctx.drawImage(img.canvas, 0, 0);
   return c;
 };
-BodyScan.faceSkin = function (img, lm, geo) { // mean colour on both cheeks and the forehead
-  const r = Math.max(2, Math.round(geo.box.h * 0.03)), acc = [0, 0, 0]; let n = 0;
-  for (const i of [50, 280, 151]) {
+BodyScan.FACE_SKIN_POINTS = [151, 9, 108, 337, 6, 197, 116, 345]; // forehead, nose bridge, cheekbones: above any beard
+BodyScan.faceSkin = function (img, lm, geo) { // median skin-like colour on the forehead, nose bridge and cheekbones
+  const r = Math.max(2, Math.round(geo.box.h * 0.035)), R = [], G = [], B = [];
+  for (const i of BodyScan.FACE_SKIN_POINTS) {
+    if (!lm[i]) continue;
     const px = Math.round(lm[i].x * img.w), py = Math.round(lm[i].y * img.h);
     for (let y = py - r; y <= py + r; y++) for (let x = px - r; x <= px + r; x++) {
       if (x < 0 || y < 0 || x >= img.w || y >= img.h) continue;
-      const o = (y * img.w + x) * 4; acc[0] += img.rgba[o]; acc[1] += img.rgba[o + 1]; acc[2] += img.rgba[o + 2]; n++;
+      const o = (y * img.w + x) * 4, c = [img.rgba[o], img.rgba[o + 1], img.rgba[o + 2]];
+      if (BodyScan.isSkin(...c)) { R.push(c[0]); G.push(c[1]); B.push(c[2]); }
     }
   }
-  if (!n) return null;
-  return '#' + acc.map(v => Math.round(v / n).toString(16).padStart(2, '0')).join('');
+  if (R.length < 6) return null;
+  return '#' + [median(R), median(G), median(B)].map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+};
+/* Beard and glasses, read from the face (heuristic, the shopper can change both; DEF-09).
+   Beard: how much of the jaw and chin is dark non-skin, compared with the forehead skin.
+   Glasses: a sharp dark line across the nose bridge and below both eyes. */
+BodyScan.lum = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
+BodyScan.faceLook = function (img, lm, geo) {
+  const P = i => [lm[i].x * img.w, lm[i].y * img.h], fh = geo.box.h;
+  const skinHex = BodyScan.faceSkin(img, lm, geo);
+  const ref = skinHex ? BodyScan.lum(...[1, 3, 5].map(k => parseInt(skinHex.slice(k, k + 2), 16))) : 150;
+  const darkShare = (pts, r, k) => { // share of pixels near the points darker than k * skin
+    let dark = 0, n = 0;
+    for (const i of pts) {
+      if (!lm[i]) continue;
+      const [px, py] = P(i);
+      for (let y = Math.round(py - r); y <= py + r; y++) for (let x = Math.round(px - r); x <= px + r; x++) {
+        if (x < 0 || y < 0 || x >= img.w || y >= img.h) continue;
+        const o = (y * img.w + x) * 4, c = [img.rgba[o], img.rgba[o + 1], img.rgba[o + 2]];
+        n++; if (BodyScan.lum(...c) < ref * k && !BodyScan.isSkin(...c)) dark++;
+      }
+    }
+    return n ? dark / n : 0;
+  };
+  // jaw line and chin, below the mouth
+  const jaw = darkShare([152, 148, 377, 176, 400, 149, 378, 136, 365, 172, 397, 18, 200], Math.max(2, fh * 0.035), 0.62);
+  const beard = jaw > 0.45 ? 'full' : jaw > 0.18 ? 'stubble' : 'none';
+  // glasses: a frame is a thin line that crosses smooth skin. Along a short line on the nose bridge and one below
+  // each eye (lashes skipped), the darkest point is compared with the middle value: a frame makes a sharp dip.
+  const lumAt = (x, y) => {
+    let s = 0, n = 0; x = Math.round(x); y = Math.round(y);
+    for (let dx = -2; dx <= 2; dx++) { const xx = x + dx; if (xx < 0 || y < 0 || xx >= img.w || y >= img.h) continue; const o = (y * img.w + xx) * 4; s += BodyScan.lum(img.rgba[o], img.rgba[o + 1], img.rgba[o + 2]); n++; }
+    return n ? s / n : null;
+  };
+  const dip = (x0, y0, x1, y1) => {
+    const N = Math.max(8, Math.round(Math.hypot(x1 - x0, y1 - y0))), v = [];
+    for (let i = 0; i <= N; i++) { const l = lumAt(x0 + (x1 - x0) * i / N, y0 + (y1 - y0) * i / N); if (l != null) v.push(l); }
+    if (v.length < 4) return 1;
+    const q = [...v].sort((a, b) => a - b); return q[0] / Math.max(1, q[q.length >> 1]);
+  };
+  const bridge = dip(...P(9), ...P(6));
+  const under = i => { const [x, y] = P(i); return dip(x, y + 0.03 * fh, x, y + 0.17 * fh); };
+  const rims = (under(145) + under(374)) / 2;
+  const glasses = bridge < 0.8 && rims < 0.8;
+  return { beard, glasses, cues: { jaw: +jaw.toFixed(2), bridge: +bridge.toFixed(2), rims: +rims.toFixed(2) } };
 };
 BodyScan.cropImage = function (img, x, y, size, out = 512) { // square crop around (x, y), as an image object
   const c = document.createElement('canvas'); c.width = c.height = out;
@@ -451,7 +569,8 @@ BodyScan.readFace = async function (img) {
   const cut = BodyScan.cutFace(img, geo);
   return {
     face: { src: cut.toDataURL('image/jpeg', 0.85), aspect: geo.aspect, oval: geo.oval, eyes: geo.eyes },
-    skin: BodyScan.faceSkin(img, lm, geo), sizePx: Math.round(geo.box.h), preview: cut, lm, geo
+    skin: BodyScan.faceSkin(img, lm, geo), sizePx: Math.round(geo.box.h), preview: cut, lm, geo,
+    ...BodyScan.faceLook(img, lm, geo)
   };
 };
 

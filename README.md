@@ -25,7 +25,7 @@ Demo scenes: `index.html?demo=shop`, `?demo=product`, `?demo=ops`, `?demo=biz`, 
 | **Customer body twin** | Measurements or photos → a 3D twin of the shopper → each garment is fitted per body region with a fit score, best size and return risk |
 | **Store operations twin** | Sensor → Holt smoothing → 75-minute forecast → test a release on a copy of production → quality gates → release or block |
 
-Staff tabs (top right of the store): **Store Twin**, **Business Case** (NPV, payback, sensitivity, break-even), **Quality Lab** (43 tests traced to 15 requirements, defect log), and **Course Map**.
+Staff tabs (top right of the store): **Store Twin**, **Business Case** (NPV, payback, sensitivity, break-even), **Quality Lab** (46 tests traced to 15 requirements, defect log of 10 defects found and fixed), and **Course Map**.
 
 ## Tests
 
@@ -33,7 +33,7 @@ Staff tabs (top right of the store): **Store Twin**, **Business Case** (NPV, pay
 node app/tools/run_tests.js
 ```
 
-The result is 41 passed and 2 skipped. The 2 skipped tests need a browser canvas and pass in the Quality Lab tab.
+The result is 44 passed and 2 skipped. The 2 skipped tests need a browser canvas and pass in the Quality Lab tab.
 
 Key results (synthetic data, fixed seeds):
 

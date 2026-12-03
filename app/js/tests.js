@@ -326,6 +326,28 @@ const Tests = (() => {
     }
   });
 
+  t('U-44', 'Unit', 'REQ-13', 'Plausibility: a misread photo (shoulders 35 cm, waist > chest) is reset; typical bodies are left alone (< 3 % false alarms)', () => {
+    const bad = BodyScan.plausible({ shoulder: 35, chest: 86.5, waist: 92, hips: 87.5 }, { height: 175, sex: 1 });
+    assert(bad.fixed.some(f => f.k === 'shoulder') && bad.values.shoulder >= 42, `shoulder ${bad.values.shoulder}`);
+    assert(bad.values.waist < bad.values.chest, `waist ${bad.values.waist} still above chest ${bad.values.chest}`);
+    for (const p of SCAN) assert(!BodyScan.plausible(p, p).fixed.length, `typical body ${p.height} cm was changed`);
+    const rows = generateBodyDataset(400, 7), fa = rows.filter(r => BodyScan.plausible(r, { height: r.height, sex: r.sex }).fixed.length).length;
+    assert(fa / rows.length < 0.03, `false alarms ${fa}/${rows.length}`);
+  });
+  t('U-45', 'Unit', 'REQ-13', 'Skin colour ignores beard, hair and wall pixels: a half-beard patch gives the skin tone', () => {
+    const w = 20, h = 20, rgba = new Uint8ClampedArray(w * h * 4);
+    for (let i = 0; i < w * h; i++) { const c = i < w * h / 2 ? [214, 160, 128] : [38, 30, 26]; rgba.set([...c, 255], i * 4); }
+    const s = BodyScan.skinOf(rgba, w, null, 0, 0, w - 1, h - 1);
+    assert(s && s[0] === 214 && s[1] === 160 && s[2] === 128, `skin ${s}`);
+    assert(!BodyScan.isSkin(38, 30, 26) && !BodyScan.isSkin(236, 232, 224), 'beard or wall taken as skin');
+  });
+  t('U-46', 'Unit', 'REQ-05', "Catalogue for a man's twin hides dresses and skirts unless all styles are asked for; a woman sees everything", () => {
+    const men = CATALOG.filter(g => Fit.forFit(g, 1)), women = CATALOG.filter(g => Fit.forFit(g, 0));
+    assert(!men.some(g => ['dress', 'skirt'].includes(g.style)), 'dress or skirt shown to a man');
+    assert(women.length === CATALOG.length, 'piece hidden from a woman');
+    assert(CATALOG.filter(g => Fit.forFit(g, 1, true)).length === CATALOG.length, '"all styles" does not show everything');
+  });
+
   // ---------- REQ-15 face ----------
   // synthetic face landmarks: an outline ellipse (rx, ry) and two eyes, tilted by deg, centred at (cx, cy) in a w x h photo
   const fakeFace = (deg, rx, ry, cx, cy, w, h) => {

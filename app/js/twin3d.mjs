@@ -706,8 +706,14 @@ export function createViewer(container) {
           } else add(loft([{ ...inflate(n0, big + extra), f: 0.128, y: B.Y(0.128) }, { ...inflate(n0, big + extra + 2.4), f: 0.15, y: B.Y(0.152) }], { u0: 0.33, u1: 1.17, sub: 2 }), col);
         }
         if (g.style === 'hoodie') {
-          const hood = add(new THREE.TorusGeometry(n0.a + 3, 2.6, 16, 32, Math.PI * 1.15), new THREE.MeshPhysicalMaterial({ color: shade(color, -0.05), roughness: 0.9, sheen: 0.6 }));
-          hood.position.set(0, B.Y(0.145), n0.cz - 1); hood.rotation.set(Math.PI / 2 - 0.25, 0, Math.PI * 0.92 + Math.PI);
+          // the hood lies down on the upper back (half an ellipsoid behind the neck), with a soft band round the neckline.
+          // It used to be a torus that floated around the head as a dark ring in every view (DEF-06).
+          const hm = new THREE.MeshPhysicalMaterial({ color: shade(color, -0.05), roughness: 0.9, sheen: 0.6, side: THREE.DoubleSide });
+          const t0 = n0, ny = n0.y != null ? n0.y : B.Y(0.148), ncx = n0.cx || 0;
+          const hood = add(new THREE.SphereGeometry(1, 32, 16, Math.PI, Math.PI), hm);
+          hood.position.set(ncx, ny - 5, t0.cz - t0.b * 0.45); hood.scale.set(t0.a * 0.8 + 1.5, 7.5, t0.b * 0.45 + 4.5 + extra);
+          const band = add(new THREE.TorusGeometry(1, 0.09, 10, 48), hm);
+          band.rotation.x = Math.PI / 2; band.position.set(ncx, ny - 0.6, t0.cz); band.scale.set(t0.a * 0.62 + 1.6 + extra, t0.b * 0.75 + 1.6 + extra, 8);
         }
         if (k.split('#')[0] === 'top' || k.split('#')[0] === 'dress') under = color;
       }

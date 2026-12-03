@@ -12,6 +12,8 @@ const fmt$ = v => (v < 0 ? '−$' : '$') + Math.abs(Math.round(v)).toLocaleStrin
 const fmtK = v => (v < 0 ? '−$' : '$') + (Math.abs(v) >= 1e6 ? (Math.abs(v) / 1e6).toFixed(2) + 'M' : Math.round(Math.abs(v) / 1000) + 'k');
 const pct = (v, d = 1) => (v * 100).toFixed(d) + ' %';
 const byId = id => CATALOG.find(g => g.id === id);
+/* Pieces cut for one fit (dresses, skirts) are shown only to that fit, unless the shopper asks for all styles (DEF-07). */
+const forTwin = g => Fit.forFit(g, state.profile.sex, state.allStyles);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const LAYER_NAME = { top: 'Top', bottom: 'Trousers & skirts', dress: 'Dress', outer: 'Jackets & coats' };
 const PLURAL = { top: 'tops', bottom: 'bottoms (trousers or skirts)', dress: 'dresses', outer: 'jackets' };
@@ -50,7 +52,7 @@ function load() {
     if (m && state.profile) { state.twinBuilt = !!m.built; state.fieldSrc = m.src || {}; }
     state.bag = JSON.parse(localStorage.getItem('twinfit.bag') || '[]').filter(b => byId(b.id));
   } catch (e) { /* ignore */ }
-  if (!state.profile) state.profile = { ...DEFAULT_PROFILE.female };
+  if (!state.profile) state.profile = { ...DEFAULT_PROFILE.male };
 }
 
 /* ---------------- fit helpers ---------------- */
@@ -166,7 +168,10 @@ function renderWelcome() {
 }
 
 function renderCatalog() {
-  let items = CATALOG.filter(g => state.filter === 'all' || g.layer === state.filter);
+  $('#allStylesRow').hidden = !CATALOG.some(g => g.for && g.for !== (state.profile.sex ? 'men' : 'women'));
+  $$('#filterChips .chip').forEach(c => { c.hidden = c.dataset.f !== 'all' && !CATALOG.some(g => g.layer === c.dataset.f && forTwin(g)); });
+  let items = CATALOG.filter(g => forTwin(g) && (state.filter === 'all' || g.layer === state.filter));
+  if (!items.length) { state.filter = 'all'; $$('#filterChips .chip').forEach(x => x.classList.toggle('active', x.dataset.f === 'all')); items = CATALOG.filter(forTwin); }
   const recs = new Map(items.map(g => [g.id, recFor(g)]));
   if (state.sort === 'fit') items = Algo.heapSortDesc(items, g => recs.get(g.id).best.score * 10 - (recs.get(g.id).best.returnRisk || 0)); // heap sort
   else if (state.sort === 'priceAsc') items = Algo.insertionSort(items, g => g.price);                                                 // insertion sort
@@ -195,7 +200,7 @@ function openProduct(id) {
   renderProduct();
   // "Goes well with": BFS on the outfit graph (distance 1-2), other layers, top-4 by a max-heap
   const { dist } = Algo.bfs(Algo.adjacency(OUTFIT_EDGES), id);
-  const cands = Object.keys(dist).filter(k => k !== id && byId(k).layer !== g.layer && !Outfit.clash(g, byId(k)))
+  const cands = Object.keys(dist).filter(k => k !== id && forTwin(byId(k)) && byId(k).layer !== g.layer && !Outfit.clash(g, byId(k)))
     .map(k => ({ g: byId(k), d: dist[k], r: recFor(byId(k)).best }));
   const top = Algo.topK(cands, 4, c => (3 - c.d) * 1000 + c.r.score);
   $('#pdLook').innerHTML = top.map(c => `<button class="mini" data-look="${c.g.id}">${Fit.renderAvatar(state.profile, single(c.g, c.r.sizeIdx, c.g.colors[0], c.r), { viewBox: cropBox(c.g) })}<div>${c.g.name}</div><div class="muted">size ${c.r.size} · $${c.g.price}</div></button>`).join('') || '<p class="muted small">No pairings.</p>';
@@ -234,8 +239,9 @@ function setSrc(k, src) {
   if (src) state.fieldSrc[k] = src; else delete state.fieldSrc[k];
   const inp = field(k), lab = inp.closest('label');
   inp.classList.toggle('auto', src === 'photo' || src === 'estimated');
+  inp.classList.toggle('check', src === 'check');
   inp.classList.toggle('edited', src === 'edited');
-  lab.querySelector('.src').textContent = src === 'photo' ? 'from your photos' : src === 'estimated' ? 'estimated' : src === 'edited' ? 'changed by you' : '';
+  lab.querySelector('.src').textContent = src === 'photo' ? 'from your photos' : src === 'estimated' ? 'estimated' : src === 'edited' ? 'changed by you' : src === 'check' ? 'typical value, please check' : '';
   lab.querySelector('.src').className = 'src ' + (src || '');
 }
 function fillForm() {
@@ -385,7 +391,10 @@ async function buildTwin() {
     }
     renderShots();
     steps[0].className = 'done'; steps[1].className = 'doing'; await sleep(350);
-    const m = BodyScan.measure(views, p.height, p.sex);
+    const raw = BodyScan.measure(views, p.height, p.sex);
+    // DEF-04: numbers far from typical for this height and sex (open or loose clothes, a hand in a pocket) are reset
+    const plaus = BodyScan.plausible(raw, { height: p.height, sex: p.sex, weight: p.weight === '' ? null : p.weight });
+    const m = { ...raw, ...plaus.values };
     const col = BodyScan.colours(front.img.rgba, front.mask, front.prof, SKINS, HAIRS);
     steps[1].className = 'done'; steps[2].className = 'doing'; await sleep(300);
     const next = { ...state.profile, sex: p.sex, height: p.height };
@@ -393,7 +402,7 @@ async function buildTwin() {
     for (const k of ['chest', 'waist', 'hips', 'shoulder']) {
       const [lo, hi] = INPUT_RANGES[k], v = Math.min(hi, Math.max(lo, m[k]));
       if (v !== m[k]) clamped.push(k);
-      next[k] = v; field(k).value = v; setSrc(k, 'photo');
+      next[k] = v; field(k).value = v; setSrc(k, plaus.fixed.some(f => f.k === k) ? 'check' : 'photo');
     }
     if (p.weight === '') { next.weight = state.weightModel.predict(next); field('weight').value = next.weight; setSrc('weight', 'estimated'); }
     else { next.weight = p.weight; setSrc('weight', null); }
@@ -402,22 +411,38 @@ async function buildTwin() {
     // the twin's face: from the close-up if there is one, else from the head in the front photo
     next.face = null;
     if (useMp) try {
-      let fimg, scale = 1;
-      if (shots.face) fimg = await BodyScan.imageData(shots.face.src, 1024);
-      else {
-        const big = await BodyScan.imageData(shots.front.src, 2400);
-        if (frontLm) {
-          const n = frontLm[0], e1 = frontLm[7], e2 = frontLm[8];
-          const size = Math.max(Math.hypot((e1.x - e2.x) * big.w, (e1.y - e2.y) * big.h) * 3.2, big.h * 0.05);
-          fimg = BodyScan.cropImage(big, n.x * big.w, n.y * big.h, size); scale = size / fimg.w;
-        } else fimg = big;
+      // where to look for the face, best first: the close-up, then the head in the front photo (DEF-08: a close-up
+      // with no face found used to end the search, even when the face was clear in the front photo)
+      const tries = [];
+      const headOf = async src => { // a square crop around the head, found with the body landmarks
+        const big = await BodyScan.imageData(src, 2400);
+        const lm = src === shots.front.src ? frontLm : (await BodyScan.detect(big).catch(() => null) || {}).landmarks;
+        if (!lm) return { fimg: big, scale: 1 };
+        const n = lm[0], e1 = lm[7], e2 = lm[8];
+        const size = Math.max(Math.hypot((e1.x - e2.x) * big.w, (e1.y - e2.y) * big.h) * 3.2, big.h * 0.05);
+        const fimg = BodyScan.cropImage(big, n.x * big.w, n.y * big.h, size); return { fimg, scale: size / fimg.w };
+      };
+      if (shots.face) {
+        tries.push({ from: 'your close-up', get: async () => ({ fimg: await BodyScan.imageData(shots.face.src, 1024), scale: 1 }) });
+        tries.push({ from: 'your close-up', get: () => headOf(shots.face.src) }); // a full-length picture put in the face slot
       }
-      const f = await BodyScan.readFace(fimg);
-      const realPx = f ? f.sizePx * scale : 0;
-      if (shots.face) Object.assign(shots.face, { ok: !!f, status: f ? 'Face found ✓' : 'No face found', canvas: f ? f.preview : null });
-      if (f && realPx >= 48) { next.face = f.face; if (f.skin) next.skin = f.skin; faceFrom = shots.face ? 'your close-up' : 'your front photo'; }
-      else if (f) faceNote = 'Your face is small in the front photo, so your twin keeps a plain face. Add a face close-up to give it your face.';
-      else faceNote = shots.face ? 'No face was found in the close-up: face the camera in good light.' : 'Add a face close-up to give your twin your face.';
+      tries.push({ from: 'your front photo', get: () => headOf(shots.front.src) });
+      let f = null, realPx = 0, from = '', small = false, closeFound = false;
+      for (const t of tries) {
+        const { fimg, scale } = await t.get();
+        const r = await BodyScan.readFace(fimg);
+        if (!r) continue;
+        if (t.from === 'your close-up') closeFound = true;
+        if (r.sizePx * scale < 48) { small = true; continue; }
+        f = r; realPx = r.sizePx * scale; from = t.from; break;
+      }
+      if (shots.face) Object.assign(shots.face, { ok: closeFound, status: closeFound ? 'Face found ✓' : f ? 'Face taken from the front photo' : 'No face found', canvas: closeFound && f ? f.preview : null });
+      if (f) {
+        next.face = f.face; if (f.skin) next.skin = f.skin; faceFrom = from;
+        next.look = { ...lookOf(next), beard: f.beard, glasses: f.glasses }; // read from the face, the shopper can change them
+      } else if (small) faceNote = 'Your face is small in the front photo, so your twin keeps a plain face. Add a face close-up to give it your face.';
+      else faceNote = shots.face ? 'No face was found in the close-up or the front photo: face the camera in good light.' : 'Add a face close-up to give your twin your face.';
+      void realPx;
       renderShots();
     } catch (e) { faceNote = ''; }
     state.profile = next; state.twinBuilt = true; save();
@@ -426,6 +451,8 @@ async function buildTwin() {
     $('#noticeText').innerHTML = `We measured <b>4 numbers</b> from your ${views.side ? 'photos' : 'front photo'}${state.fieldSrc.weight === 'estimated' ? ' and estimated your weight' : ''}. They are <mark>highlighted in yellow</mark>. Do you want to change any of them?` +
       (views.side ? '' : ' <span class="small">Tip: add a side photo for more exact chest, waist and hip numbers.</span>') +
       (clamped.length ? ` <span class="small">Check ${clamped.join(', ')}: the photo reading was outside the normal range.</span>` : '') +
+      (plaus.unreliable ? `<br><b>Please check all four numbers.</b> <span class="small">The photo read ${plaus.fixed.map(f => `${f.k} ${f.from}`).join(', ')} cm, which do not fit together for a body of your height, so we put in typical numbers for your height instead. Loose or open clothes, hands in pockets or a busy background cause this; a tape measure, or a new photo in fitted clothes against a plain wall, gives your real numbers.</span>`
+        : plaus.fixed.length ? `<br><b>Please check ${plaus.fixed.map(f => f.k).join(', ')}.</b> <span class="small">The photo read ${plaus.fixed.map(f => `${f.k} ${f.from} cm`).join(', ')}, which does not fit with your other numbers, so we put in ${plaus.fixed.map(f => `${f.to} cm`).join(', ')}. Loose or open clothes, hands in pockets or a busy background cause this.</span>` : '') +
       (notes.length ? ` <span class="small">${notes.join(' ')}</span>` : '') +
       (faceFrom ? `<br>Your twin now has <b>your face</b>, read from ${faceFrom} (478 face points).` : faceNote ? `<br><span class="small">${faceNote}</span>` : '') +
       `<br><span class="small muted">${mpUsed ? `Read with MediaPipe body landmarks (${mpUsed} photo${mpUsed > 1 ? 's' : ''}), on this device.` : `Read with the basic outline method${mpWhy ? ` (${mpWhy})` : ''}.`}</span>`;
@@ -617,7 +644,14 @@ function renderBiz() {
 const DEFECTS = [
   { id: 'DEF-01', title: 'Sale-peak load test replayed current (night-time) traffic, so the slow AI widget release v3.3.0 passed the twin', sev: 'Major', pri: 'High', found: 'System test S-20', phase: 'Before release', status: 'Closed' },
   { id: 'DEF-02', title: 'Headless test runner could not see top-level const/class declarations (VM scope), so the suite would not load', sev: 'Minor', pri: 'Medium', found: 'CI run', phase: 'Before release', status: 'Closed' },
-  { id: 'DEF-03', title: 'Checkout-error series was scaled twice (×10,000), flattening the latency line on the health chart', sev: 'Minor', pri: 'High', found: 'Exploratory UI test', phase: 'Before release', status: 'Closed' }
+  { id: 'DEF-03', title: 'Checkout-error series was scaled twice (×10,000), flattening the latency line on the health chart', sev: 'Minor', pri: 'High', found: 'Exploratory UI test', phase: 'Before release', status: 'Closed' },
+  { id: 'DEF-04', title: 'A real photo (open vest, hand in pocket, busy background) gave shoulders 35 cm and a waist bigger than the chest, and the numbers were accepted', sev: 'Major', pri: 'High', found: 'Acceptance test with a real photo', phase: 'Before release', status: 'Closed' },
+  { id: 'DEF-05', title: 'Skin colour was read from the lower face, so a beard made the twin\'s skin far too dark', sev: 'Major', pri: 'High', found: 'Acceptance test with a real photo', phase: 'Before release', status: 'Closed' },
+  { id: 'DEF-06', title: 'The hoodie\'s hood was drawn as a dark ring floating round the neck and head in the 3D fitting room', sev: 'Major', pri: 'Medium', found: 'Exploratory UI test', phase: 'Before release', status: 'Closed' },
+  { id: 'DEF-07', title: 'A man\'s twin was shown dresses and skirts, ranked "Great fit" under "Best fit for me"', sev: 'Minor', pri: 'High', found: 'Exploratory UI test', phase: 'Before release', status: 'Closed' },
+  { id: 'DEF-08', title: 'When the face close-up had no face found, the clear face in the front photo was not used', sev: 'Minor', pri: 'Medium', found: 'Acceptance test with a real photo', phase: 'Before release', status: 'Closed' },
+  { id: 'DEF-09', title: 'Beard and glasses were not read from the photo, so the twin showed none', sev: 'Minor', pri: 'Low', found: 'Acceptance test with a real photo', phase: 'Before release', status: 'Closed' },
+  { id: 'DEF-10', title: 'MediaPipe start-up notes were written to the console as errors', sev: 'Trivial', pri: 'Low', found: 'Console review', phase: 'Before release', status: 'Closed' }
 ];
 function runQA() {
   const res = Tests.run(state.models);
@@ -717,6 +751,7 @@ function bind() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawers(); });
 
   // shop
+  $('#allStyles').addEventListener('change', e => { state.allStyles = e.target.checked; renderCatalog(); });
   $('#filterChips').addEventListener('click', e => {
     const c = e.target.closest('.chip'); if (!c) return;
     $$('.chip').forEach(x => x.classList.toggle('active', x === c)); state.filter = c.dataset.f; renderCatalog();
@@ -754,7 +789,7 @@ function bind() {
   const form = $('#bodyForm');
   form.addEventListener('input', e => {
     const k = e.target.name;
-    if (FIELDS.includes(k) && (state.fieldSrc[k] === 'photo' || state.fieldSrc[k] === 'estimated')) setSrc(k, 'edited');
+    if (FIELDS.includes(k) && (['photo', 'estimated', 'check'].includes(state.fieldSrc[k]))) setSrc(k, 'edited');
     if (k === 'height') updateBuildBtn();
     updateBodyPreview();
   });
@@ -819,7 +854,7 @@ function bind() {
   }));
   $('#deleteTwin').addEventListener('click', () => {
     try { for (const k of ['twinfit.profile', 'twinfit.meta', 'twinfit.bag']) localStorage.removeItem(k); } catch (e) { /* */ }
-    state.profile = { ...DEFAULT_PROFILE.female }; state.bag = []; state.outfit = []; state.twinBuilt = false; state.fieldSrc = {};
+    state.profile = { ...DEFAULT_PROFILE.male }; state.bag = []; state.outfit = []; state.twinBuilt = false; state.fieldSrc = {};
     shots.front = shots.side = shots.back = shots.face = null;
     $('#twinNotice').hidden = true; $('#scanSteps').hidden = true;
     renderShots(); fillForm(); renderStage(); renderCatalog(); renderBag();

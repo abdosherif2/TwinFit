@@ -68,6 +68,7 @@
           <button class="chip" data-f="dress">Dresses</button>
           <button class="chip" data-f="outer">Jackets &amp; coats</button>
         </div>
+        <label class="sort" id="allStylesRow"><input type="checkbox" id="allStyles"> Show all styles</label>
         <label class="sort">Sort
           <select id="sortSel">
             <option value="fit">Best fit for me</option>
@@ -118,8 +119,8 @@
 
       <h3 class="step"><span>1</span> About you</h3>
       <div class="seg" role="radiogroup" aria-label="Fit">
-        <label><input type="radio" name="sex" value="0" checked> Women's fit</label>
-        <label><input type="radio" name="sex" value="1"> Men's fit</label>
+        <label><input type="radio" name="sex" value="0"> Women's fit</label>
+        <label><input type="radio" name="sex" value="1" checked> Men's fit</label>
       </div>
       <div class="form-grid">
         <label data-field="height">Height (cm) <span class="src"></span><input name="height" type="number" step="0.5" placeholder="e.g. 168"><em class="err"></em></label>

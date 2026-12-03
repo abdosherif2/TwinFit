@@ -40,7 +40,7 @@ Course: BIS 602 Software & Systems Quality · Project brief **BIS-CT-35-EC (P171
 | `tools/serve.ps1` | Local server used by `Open TwinFit.bat` (localhost only, correct types for `.wasm` / `.mjs`) |
 | `js/twin.js` | Store world, sensor, twin (sync & forecast error), what-if, 4R resilience |
 | `js/economics.js` | NPV, payback, ROI, BCR, sensitivity, break-even, Carbon$ |
-| `js/tests.js` | 43 tests (unit / integration / system / acceptance) traced to 15 requirements |
+| `js/tests.js` | 46 tests (unit / integration / system / acceptance) traced to 15 requirements |
 | `js/app.js`, `js/charts.js`, `css/styles.css` | UI |
 
 All data is synthetic and illustrative. Photos and body data never leave the browser (localStorage, deletable).

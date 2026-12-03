@@ -319,6 +319,8 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .form-grid label .src.edited { color: var(--accent2); }
 .form-grid input.auto { background: #fff6cf; border-color: #e7c64f; font-weight: 700; }
 .form-grid input.edited { background: #e6f3f1; border-color: var(--accent2); font-weight: 700; }
+.form-grid input.check { background: #fde8e4; border-color: #d0735f; font-weight: 700; }
+.form-grid label .src.check { color: #b2452f; }
 .form-grid input.pulse { animation: pulse 1.2s ease 2; }
 @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(231,198,79,0); } 50% { box-shadow: 0 0 0 6px rgba(231,198,79,.55); } }
 .key { display: flex; gap: 8px; flex-wrap: wrap; font-size: .72rem; margin: 2px 0 10px; }

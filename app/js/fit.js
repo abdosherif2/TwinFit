@@ -11,6 +11,8 @@
 'use strict';
 
 const Fit = {};
+/* Is a piece shown to this fit? Dresses and skirts carry for: 'women'; all = the shopper asked for every style (DEF-07). */
+Fit.forFit = (g, sex, all = false) => all || !g.for || g.for === (sex ? 'men' : 'women');
 const FIT_COLORS = { 'Too tight': '#e5484d', 'Snug': '#f08c2a', 'Good fit': '#1f9d63', 'Relaxed': '#2f8fce', 'Too loose': '#6d5ce8' };
 
 Fit.evaluate = function (profile, g, sizeIdx) {

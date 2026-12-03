@@ -68,9 +68,9 @@ const CATALOG = [
     colors: ['#3a5a8c', '#1f2a3a', '#7d93b2'], chart: { waist: [70, 76, 82, 88, 96], hips: [90, 96, 102, 108, 116] } },
   { id: 'G10', name: 'Cotton Chinos', style: 'chinos', layer: 'bottom', len: 'ankle', price: 55, stretch: 0.05, co2: 14.0, inseam: 80,
     colors: ['#c8b28a', '#3f4a3c', '#1f2937'], chart: { waist: [72, 78, 84, 90, 98], hips: [94, 100, 106, 112, 120] } },
-  { id: 'G11', name: 'Pleated Midi Skirt', style: 'skirt', layer: 'bottom', len: 'midi', price: 49, stretch: 0.1, co2: 9.0,
+  { id: 'G11', name: 'Pleated Midi Skirt', style: 'skirt', for: 'women', layer: 'bottom', len: 'midi', price: 49, stretch: 0.1, co2: 9.0,
     colors: ['#7a2e3a', '#d8c3a5', '#26413c'], chart: { waist: [64, 70, 76, 82, 90], hips: [96, 102, 108, 114, 122] } },
-  { id: 'G12', name: 'Wrap Dress', style: 'dress', layer: 'dress', sleeve: 'short', len: 'midi', price: 79, stretch: 0.12, co2: 12.5,
+  { id: 'G12', name: 'Wrap Dress', style: 'dress', for: 'women', layer: 'dress', sleeve: 'short', len: 'midi', price: 79, stretch: 0.12, co2: 12.5,
     colors: ['#2f5d50', '#a23e48', '#e7c873'], chart: { chest: [86, 92, 98, 106, 114], waist: [70, 76, 82, 90, 98], hips: [94, 100, 106, 114, 122] } }
 ];
 
