@@ -21,7 +21,8 @@ while ($listener.IsListening) {
     } else {
       $ext = [System.IO.Path]::GetExtension($full).ToLower()
       $res.ContentType = if ($types[$ext]) { $types[$ext] } else { 'application/octet-stream' }
-      $res.Headers['Cache-Control'] = 'no-cache'  # always the newest version after an update
+      # never keep a copy: with only no-cache, a browser could still show an old index.html that points at an old script (DEF-17)
+      $res.Headers['Cache-Control'] = 'no-store, max-age=0'
       $b = [System.IO.File]::ReadAllBytes($full)
     }
     $res.ContentLength64 = $b.Length; $res.OutputStream.Write($b, 0, $b.Length)

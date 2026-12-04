@@ -3,6 +3,15 @@
 const fs = require('fs'), path = require('path'), vm = require('vm');
 const ctx = { console, Math, Date, JSON, performance: { now: () => Date.now() }, atob: s => Buffer.from(s, 'base64').toString('latin1') };
 vm.createContext(ctx);
+// syntax gate: every script the page loads must parse, including the ones the suite does not run (app.js, twin3d.mjs).
+// A single stray quote in app.js left the whole store blank in the browser while every test here passed (DEF-17).
+const { execFileSync } = require('child_process'), jsDir = path.join(__dirname, '..', 'js');
+const broken = fs.readdirSync(jsDir).filter(f => /\.(m?js)$/.test(f)).filter(f => {
+  try { execFileSync(process.execPath, ['--check', path.join(jsDir, f)], { stdio: 'pipe' }); return false; }
+  catch (e) { console.log(`FAIL syntax ${f}\n${String(e.stderr).split('\n').slice(0, 4).join('\n')}`); return true; }
+});
+if (broken.length) { console.log(`\n${broken.length} script(s) do not parse: ${broken.join(', ')}`); process.exit(1); }
+console.log(`Syntax gate: ${fs.readdirSync(jsDir).filter(f => /\.(m?js)$/.test(f)).length} scripts parse`);
 for (const f of ['data.js', 'ml.js', 'algorithms.js', 'fit.js', 'avatar.js', 'body3d.js', 'human_mesh.js', 'human.js', 'drape.js', 'drape_model.js', 'scan.js', 'twin.js', 'economics.js', 'tests.js']) {
   // top-level const/class are not visible across vm scripts (DEF-02), so expose them as var
   const src = fs.readFileSync(path.join(__dirname, '..', 'js', f), 'utf8');

@@ -25,7 +25,7 @@ Demo scenes: `index.html?demo=shop`, `?demo=product`, `?demo=ops`, `?demo=biz`, 
 | **Customer body twin** | Measurements or photos → a 3D twin of the shopper → each garment is fitted per body region with a fit score, best size and return risk |
 | **Store operations twin** | Sensor → Holt smoothing → 75-minute forecast → test a release on a copy of production → quality gates → release or block |
 
-Staff tabs (top right of the store): **Store Twin**, **Business Case** (NPV, payback, sensitivity, break-even), **Quality Lab** (49 tests traced to 15 requirements, defect log of 16 defects found and fixed), and **Course Map**.
+Staff tabs (top right of the store): **Store Twin**, **Business Case** (NPV, payback, sensitivity, break-even), **Quality Lab** (49 tests traced to 15 requirements, defect log of 17 defects found and fixed), and **Course Map**.
 
 ## How the clothes sit on the body
 

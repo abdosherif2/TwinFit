@@ -493,7 +493,7 @@ BodyScan.faceGeometry = function (lm, w, h) { // pure: landmarks (0..1) -> uprig
 BodyScan.cutFace = function (img, geo, outH = 200) { // upright crop of the face box
   const outW = Math.round(outH * geo.aspect), k = outH / geo.box.h, [cx, cy] = geo.centre;
   const c = document.createElement('canvas'); c.width = outW; c.height = outH;
-  const ctx = c.getContext('2d');
+  const ctx = c.getContext('2d', { willReadFrequently: true }); // the face colour and the tests read it back
   ctx.scale(k, k); ctx.translate(-geo.box.x0, -geo.box.y0);
   ctx.translate(cx, cy); ctx.rotate(-geo.angle); ctx.translate(-cx, -cy);
   ctx.drawImage(img.canvas, 0, 0);
